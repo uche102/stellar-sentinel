@@ -3,6 +3,7 @@ import { Boxes, FlaskConical, Network, Radar, ScanSearch } from "lucide-react";
 import Overview from "./pages/Overview";
 import WalletButton from "./components/WalletButton";
 import Background from "./components/Background";
+import CursorBot from "./components/CursorBot";
 import { NETWORKS, type NetworkId } from "./lib/stellar/config";
 import {
   connectWallet,
@@ -52,6 +53,47 @@ export default function App() {
     return off;
   }, []);
 
+  // Subtle magnetic pull: buttons/tabs/chips lean a few px toward the
+  // cursor while hovered, then settle back. Reduced-motion safe.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const SEL = ".btn, .tab, .chip, .net-btn";
+    let active: HTMLElement | null = null;
+    const clear = (el: HTMLElement) => {
+      el.style.transform = "";
+    };
+    const onMove = (e: MouseEvent) => {
+      const t = (e.target as HTMLElement)?.closest?.(SEL) as HTMLElement | null;
+      if (active && active !== t) {
+        clear(active);
+        active = null;
+      }
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      if (!r.width) return;
+      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const mx = Math.max(-1, Math.min(1, dx)) * 3;
+      const my = Math.max(-1, Math.min(1, dy)) * 2;
+      t.style.transform = `translate(${mx.toFixed(1)}px, ${my.toFixed(1)}px)`;
+      active = t;
+    };
+    const onOut = (e: MouseEvent) => {
+      const t = (e.target as HTMLElement)?.closest?.(SEL) as HTMLElement | null;
+      if (t && !(e.relatedTarget instanceof Node && t.contains(e.relatedTarget))) {
+        clear(t);
+        if (active === t) active = null;
+      }
+    };
+    document.addEventListener("mousemove", onMove, { passive: true });
+    document.addEventListener("mouseout", onOut, { passive: true });
+    return () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseout", onOut);
+      if (active) clear(active);
+    };
+  }, []);
+
   const handleConnect = useCallback(async () => {
     setWalletError(null);
     try {
@@ -92,6 +134,7 @@ export default function App() {
   return (
     <div className="app">
       <Background />
+      <CursorBot />
       <header className="topbar">
         <div className="brand">
           <img className="brand-logo" src="/logo.svg" alt="Stellar Sentinel logo" />
