@@ -178,6 +178,8 @@ export function classifyEvent(raw: RawRpcEvent): DecodedEvent {
     summary = `approve ${amount} tokens`;
   } else if ((kind === "mint" || kind === "burn" || kind === "clawback") && amount) {
     summary = `${kind} ${amount} tokens`;
+  } else if (kind === "fee" && amount) {
+    summary = `${amount} stroops fee`;
   } else if (amount) {
     summary = `${eventName} · ${amount}`;
   }
