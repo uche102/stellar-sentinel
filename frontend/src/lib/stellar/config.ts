@@ -27,7 +27,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   mainnet: {
     id: "mainnet",
     label: "Mainnet",
-    rpcUrl: "https://soroban-mainnet.stellar.org",
+    rpcUrl: "https://mainnet.sorobanrpc.com",
     horizonUrl: "https://horizon.stellar.org",
     passphrase: Networks.PUBLIC,
     explorerUrl: "https://stellar.expert/explorer/public",

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Clock3, Cpu, Layers, RefreshCw } from "lucide-react";
 import { fetchRecentLedgers, fetchRpcHealth, type HorizonLedger } from "../lib/stellar/api";
-import { stroopsToXlm, type NetworkId } from "../lib/stellar/config";
+import { NETWORKS, stroopsToXlm, type NetworkId } from "../lib/stellar/config";
 import { Badge, Card, ErrorBox, Spinner, Stat, fmtNum, timeAgo } from "../components/ui";
 
 const REFRESH_MS = 8000;
@@ -163,7 +163,7 @@ export default function Overview({ network }: { network: NetworkId }) {
             <div><dt>Network</dt><dd>{network === "testnet" ? "Test SDF Network" : "Public Global Stellar Network"}</dd></div>
             <div><dt>Passphrase</dt><dd className="mono-sm">{health?.passphrase ?? "—"}</dd></div>
             <div><dt>Protocol</dt><dd className="mono-sm">{health?.protocol ? `v${health.protocol}` : latest ? `v${latest.protocol_version}` : "—"}</dd></div>
-            <div><dt>Endpoint</dt><dd className="mono-sm">{network === "testnet" ? "soroban-testnet.stellar.org" : "soroban-mainnet.stellar.org"}</dd></div>
+            <div><dt>Endpoint</dt><dd className="mono-sm">{new URL(NETWORKS[network].rpcUrl).host}</dd></div>
             <div><dt>Last refresh</dt><dd>{updatedAt ? `${timeAgo(new Date(updatedAt).toISOString(), now)}` : "—"}</dd></div>
           </dl>
           <p className="hint">
