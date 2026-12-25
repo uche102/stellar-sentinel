@@ -111,7 +111,7 @@ export default function Simulator({
           <h1>Transaction Simulator</h1>
           <p className="page-sub">
             Build an unsigned payment on {NETWORKS[network].label}, simulate it via Soroban RPC —
-            then optionally sign &amp; send it with your Freighter wallet.
+            then optionally sign &amp; send it with your wallet.
           </p>
         </div>
       </div>
@@ -119,7 +119,7 @@ export default function Simulator({
       <div className="notice">
         <ShieldAlert size={16} />
         <span>
-          Sentinel never asks for your secret key. Signing happens inside Freighter; Sentinel only
+          Sentinel never asks for your secret key. Signing happens inside your wallet; Sentinel only
           exchanges unsigned/signed transaction XDR.
         </span>
       </div>
@@ -286,7 +286,7 @@ export default function Simulator({
                 <li><strong>CPU / memory</strong> footprint when the RPC reports Soroban data</li>
                 <li><strong>Auth entries</strong> your wallet will need to sign</li>
                 <li><strong>Prepared XDR</strong> ready to load into any Stellar wallet</li>
-                <li><strong>Sign &amp; send</strong> with Freighter once simulation passes</li>
+                <li><strong>Sign &amp; send</strong> with your wallet once simulation passes</li>
               </ul>
             </Card>
           ) : null}
