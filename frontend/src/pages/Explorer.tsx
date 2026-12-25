@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { FileCode2, Hash, Search, UserRound } from "lucide-react";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Droplets, FileCode2, Hash, Search, UserRound } from "lucide-react";
+import {
+  Asset,
+  BASE_FEE,
+  Operation,
+  StrKey,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import {
   fetchAccount,
   fetchContractEvents,
@@ -9,7 +15,8 @@ import {
   type TxInfo,
 } from "../lib/stellar/api";
 import type { DecodedEvent } from "../lib/stellar/decode";
-import { NETWORKS, getRpc, stroopsToXlm, type NetworkId } from "../lib/stellar/config";
+import { NETWORKS, getRpc, shortId, stroopsToXlm, type NetworkId } from "../lib/stellar/config";
+import { sendSignedXdr } from "../lib/stellar/wallet";
 import { Addr, Badge, Card, EmptyState, ErrorBox, Spinner, Stat, fmtNum } from "../components/ui";
 
 const EXAMPLE_ACCOUNT = "GCJK26HEMS2SMUVIZBWUFM7R3WAYYK2N3NB6P3NTNO4DML36P4D5C5LB";
@@ -33,12 +40,23 @@ function classifyInput(raw: string): { kind: "account" | "contract" | "tx"; valu
   };
 }
 
-export default function Explorer({ network }: { network: NetworkId }) {
+export default function Explorer({
+  network,
+  walletAddress,
+  signTxXdr,
+}: {
+  network: NetworkId;
+  walletAddress: string | null;
+  signTxXdr: (xdr: string) => Promise<string>;
+}) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<Result>(null);
+  const [unfundedAccount, setUnfundedAccount] = useState<string | null>(null);
+  const [funding, setFunding] = useState(false);
+  const [fundMsg, setFundMsg] = useState<string | null>(null);
 
   async function runLookup(raw: string) {
     const parsed = classifyInput(raw);
@@ -51,10 +69,13 @@ export default function Explorer({ network }: { network: NetworkId }) {
     setError(null);
     setLoading(true);
     setResult(null);
+    setUnfundedAccount(null);
+    setFundMsg(null);
     try {
       if (parsed.kind === "account") {
         const account = await fetchAccount(network, parsed.value).catch((e) => {
           if (e instanceof Error && e.message === "not_found") {
+            setUnfundedAccount(parsed.value);
             throw new Error(
               `Account ${parsed.value.slice(0, 10)}… doesn't exist on ${NETWORKS[network].label} yet. On testnet you can fund it with Friendbot.`
             );
@@ -109,6 +130,23 @@ export default function Explorer({ network }: { network: NetworkId }) {
     void runLookup(query);
   }
 
+  async function onFundAccount() {
+    if (!unfundedAccount) return;
+    setFunding(true);
+    setFundMsg(null);
+    try {
+      await getRpc(network).requestAirdrop(unfundedAccount);
+      setFundMsg(`Funded ${shortId(unfundedAccount)} with 10,000 testnet XLM via Friendbot.`);
+      const addr = unfundedAccount;
+      setUnfundedAccount(null);
+      void runLookup(addr);
+    } catch (e) {
+      setFundMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFunding(false);
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-head">
@@ -156,7 +194,32 @@ export default function Explorer({ network }: { network: NetworkId }) {
       {loading ? <Spinner label="Querying Horizon / Soroban RPC…" /> : null}
       {error ? <ErrorBox message={error} /> : null}
 
-      {result?.type === "account" && <AccountResult network={network} account={result.account} />}
+      {error && unfundedAccount && network === "testnet" ? (
+        <Card>
+          <div className="card-head">
+            <h2><Droplets size={16} /> Fund this testnet account</h2>
+            <Badge tone="warn">not funded yet</Badge>
+          </div>
+          <p className="hint" style={{ marginTop: 0 }}>
+            This account doesn't exist on testnet yet. Friendbot can airdrop it 10,000 XLM so you
+            can look it up, simulate from it, or sign with it after connecting Freighter.
+          </p>
+          <button type="button" className="btn btn-primary" disabled={funding} onClick={() => void onFundAccount()}>
+            <Droplets size={15} /> {funding ? "Funding via Friendbot…" : "Fund with Friendbot"}
+          </button>
+          {fundMsg ? <p className="hint">{fundMsg}</p> : null}
+        </Card>
+      ) : null}
+
+      {result?.type === "account" && (
+        <AccountResult
+          network={network}
+          account={result.account}
+          walletAddress={walletAddress}
+          signTxXdr={signTxXdr}
+          onRefresh={() => void runLookup(result.account.account_id)}
+        />
+      )}
       {result?.type === "contract" && <ContractResult network={network} result={result} />}
       {result?.type === "tx" && <TxResult network={network} tx={result.tx} />}
 
@@ -170,7 +233,19 @@ export default function Explorer({ network }: { network: NetworkId }) {
   );
 }
 
-function AccountResult({ network, account }: { network: NetworkId; account: HorizonAccount }) {
+function AccountResult({
+  network,
+  account,
+  walletAddress,
+  signTxXdr,
+  onRefresh,
+}: {
+  network: NetworkId;
+  account: HorizonAccount;
+  walletAddress: string | null;
+  signTxXdr: (xdr: string) => Promise<string>;
+  onRefresh: () => void;
+}) {
   const native = account.balances.find((b) => b.asset_type === "native");
   const credit = account.balances.filter((b) => b.asset_type !== "native");
   return (
@@ -186,6 +261,15 @@ function AccountResult({ network, account }: { network: NetworkId; account: Hori
           sub={`low ${account.thresholds.low_threshold} · med ${account.thresholds.med_threshold} · high ${account.thresholds.high_threshold}`}
         />
       </div>
+
+      {walletAddress && walletAddress === account.account_id ? (
+        <TrustlineAction
+          network={network}
+          walletAddress={walletAddress}
+          signTxXdr={signTxXdr}
+          onDone={onRefresh}
+        />
+      ) : null}
 
       <div className="two-col">
         <Card>
@@ -308,5 +392,96 @@ function TxResult({ network, tx }: { network: NetworkId; tx: TxInfo }) {
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/** Add a trustline for the connected wallet's own account (Freighter-signed). */
+function TrustlineAction({
+  network,
+  walletAddress,
+  signTxXdr,
+  onDone,
+}: {
+  network: NetworkId;
+  walletAddress: string;
+  signTxXdr: (xdr: string) => Promise<string>;
+  onDone: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [issuer, setIssuer] = useState("");
+  const [phase, setPhase] = useState<"idle" | "signing" | "sending" | "done" | "error">("idle");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const c = code.trim().toUpperCase();
+    const iss = issuer.trim();
+    if (!/^[A-Z0-9]{1,12}$/.test(c)) {
+      setPhase("error");
+      setMsg("Asset code must be 1–12 alphanumeric characters (e.g. USDC).");
+      return;
+    }
+    if (!StrKey.isValidEd25519PublicKey(iss)) {
+      setPhase("error");
+      setMsg("Enter a valid issuer account (G…).");
+      return;
+    }
+    setMsg(null);
+    try {
+      setPhase("signing");
+      const src = await getRpc(network).getAccount(walletAddress);
+      const tx = new TransactionBuilder(src, {
+        fee: BASE_FEE,
+        networkPassphrase: NETWORKS[network].passphrase,
+      })
+        .addOperation(
+          Operation.changeTrust({
+            asset: new Asset(c, iss),
+            limit: "9223372036854775807",
+          })
+        )
+        .setTimeout(300)
+        .build();
+      const signed = await signTxXdr(tx.toXDR());
+      setPhase("sending");
+      const sent = await sendSignedXdr(network, signed);
+      if (sent.status !== "SUCCESS") {
+        throw new Error(`changeTrust ended with status ${sent.status}.`);
+      }
+      setPhase("done");
+      setMsg(`Trustline for ${c} added in ledger ${fmtNum(sent.ledger)} (tx ${shortId(sent.hash, 8, 6)}).`);
+      onDone();
+    } catch (err) {
+      setPhase("error");
+      setMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const busy = phase === "signing" || phase === "sending";
+
+  return (
+    <Card>
+      <div className="card-head">
+        <h2><UserRound size={16} /> This is your wallet — add a trustline</h2>
+        <Badge tone={phase === "done" ? "ok" : "accent"}>{phase === "done" ? "done" : "Freighter-signed"}</Badge>
+      </div>
+      <form onSubmit={(e) => void submit(e)} className="form">
+        <div className="two-col">
+          <label>
+            <span>Asset code</span>
+            <input className="mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="USDC" spellCheck={false} />
+          </label>
+          <label>
+            <span>Issuer (G…)</span>
+            <input className="mono" value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="G…" spellCheck={false} />
+          </label>
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {phase === "signing" ? "Waiting for Freighter…" : phase === "sending" ? "Submitting…" : `Add ${code.trim().toUpperCase() || "asset"} trustline (max limit)`}
+        </button>
+        {msg ? <div className={phase === "error" ? "field-error" : "hint"}>{msg}</div> : null}
+        <p className="hint">A trustline lets your account hold this asset. Freighter signs; Sentinel never sees keys. Cost: one-time reserve (0.5 XLM per subentry).</p>
+      </form>
+    </Card>
   );
 }

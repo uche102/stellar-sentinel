@@ -31,11 +31,21 @@ SEP-41 style events (`transfer`, `approve`, `mint`, `burn`, `clawback`, …) —
 normalizer logic as the backend indexer. Filter by kind, contract, tx hash or event name;
 pause/resume the stream; expand any event to see raw decoded topics/value.
 
-### Bonus: Transaction Simulator
+### Bonus: Transaction Simulator (simulate → sign → send)
 Builds an unsigned payment (XLM or a custom asset), then runs Soroban RPC
 `simulateTransaction` + `prepareTransaction` to estimate the real fee (incl. resource
 pricing), CPU/memory footprint and auth requirements — and shows the prepared XDR.
+Connect **Freighter** and Sentinel can then *sign & send* that transaction for real
+(Sentinel only exchanges XDR — signing happens in the wallet extension).
+The Explorer can also fund a fresh testnet account via Friendbot and add a trustline
+to your own wallet account.
+
 **No secret keys are ever collected or transmitted.**
+
+### Alerts (Event Sentinel watchlist)
+Bell any contract in the live feed (or paste its `C…` address) to watch it: matching
+events raise an in-page alert and a browser notification, optionally only above a
+min-amount threshold. Watchlist persists in your browser's localStorage.
 
 ## Run the frontend locally
 

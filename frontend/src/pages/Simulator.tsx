@@ -1,16 +1,29 @@
 import { useState, type FormEvent } from "react";
-import { FlaskConical, Info, ShieldAlert } from "lucide-react";
+import { FlaskConical, Info, Send, ShieldAlert } from "lucide-react";
 import { simulatePayment, validateAccountId, type SimulationResult } from "../lib/stellar/simulate";
-import { NETWORKS, type NetworkId } from "../lib/stellar/config";
-import { Badge, Card, CopyButton, ErrorBox, Spinner, Stat, fmtNum } from "../components/ui";
+import { NETWORKS, shortId, type NetworkId } from "../lib/stellar/config";
+import { sendSignedXdr } from "../lib/stellar/wallet";
+import { Addr, Badge, Card, CopyButton, ErrorBox, Spinner, Stat, fmtNum } from "../components/ui";
 
 const EXAMPLE_FROM = "GCJK26HEMS2SMUVIZBWUFM7R3WAYYK2N3NB6P3NTNO4DML36P4D5C5LB";
 
+type SendPhase = "idle" | "signing" | "submitting" | "confirming" | "done" | "error";
+
 /**
- * Bonus core feature — transaction preparation & simulation via Soroban RPC
- * (simulateTransaction + prepareTransaction). Unsigned only: no secret keys.
+ * Transaction preparation, simulation AND submission.
+ * Flow: build unsigned tx → simulateTransaction/prepareTransaction →
+ * user signs in Freighter → sendTransaction → poll for confirmation.
+ * Sentinel never sees a secret key.
  */
-export default function Simulator({ network }: { network: NetworkId }) {
+export default function Simulator({
+  network,
+  walletAddress,
+  signTxXdr,
+}: {
+  network: NetworkId;
+  walletAddress: string | null;
+  signTxXdr: (xdr: string) => Promise<string>;
+}) {
   const [source, setSource] = useState("");
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState("1");
@@ -22,10 +35,21 @@ export default function Simulator({ network }: { network: NetworkId }) {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [result, setResult] = useState<SimulationResult | null>(null);
 
+  const [sendPhase, setSendPhase] = useState<SendPhase>("idle");
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sentHash, setSentHash] = useState<string | null>(null);
+  const [sentLedger, setSentLedger] = useState<number | null>(null);
+
+  const sourceIsWallet = Boolean(walletAddress && source.trim() === walletAddress);
+  const sending = sendPhase === "signing" || sendPhase === "submitting" || sendPhase === "confirming";
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setResult(null);
+    setSendPhase("idle");
+    setSendError(null);
+    setSentHash(null);
 
     const srcErr = validateAccountId(source);
     if (srcErr) return setFieldError(`Source: ${srcErr}`);
@@ -57,14 +81,37 @@ export default function Simulator({ network }: { network: NetworkId }) {
     }
   }
 
+  async function onSignAndSend() {
+    if (!result?.ok || !result.preparedXdr) return;
+    setSendError(null);
+    setSentHash(null);
+    try {
+      setSendPhase("signing");
+      const signedXdr = await signTxXdr(result.preparedXdr);
+      setSendPhase("submitting");
+      const sentPromise = sendSignedXdr(network, signedXdr);
+      setSendPhase("confirming");
+      const sent = await sentPromise;
+      if (sent.status !== "SUCCESS") {
+        throw new Error(`Transaction ended with status ${sent.status} (ledger ${sent.ledger}).`);
+      }
+      setSentHash(sent.hash);
+      setSentLedger(sent.ledger);
+      setSendPhase("done");
+    } catch (err) {
+      setSendPhase("error");
+      setSendError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Transaction Simulator</h1>
           <p className="page-sub">
-            Build an unsigned payment on {NETWORKS[network].label} and run it through Soroban RPC
-            simulation to estimate the exact fee and resources before signing anything.
+            Build an unsigned payment on {NETWORKS[network].label}, simulate it via Soroban RPC —
+            then optionally sign &amp; send it with your Freighter wallet.
           </p>
         </div>
       </div>
@@ -72,8 +119,8 @@ export default function Simulator({ network }: { network: NetworkId }) {
       <div className="notice">
         <ShieldAlert size={16} />
         <span>
-          Sentinel never asks for your secret key. Simulation runs on an <strong>unsigned</strong>{" "}
-          transaction — nothing is submitted or broadcast.
+          Sentinel never asks for your secret key. Signing happens inside Freighter; Sentinel only
+          exchanges unsigned/signed transaction XDR.
         </span>
       </div>
 
@@ -129,6 +176,15 @@ export default function Simulator({ network }: { network: NetworkId }) {
                 Fill with an active testnet account
               </button>
             ) : null}
+            {walletAddress ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-wide"
+                onClick={() => setSource(walletAddress)}
+              >
+                Use my wallet as source ({shortId(walletAddress, 6, 5)})
+              </button>
+            ) : null}
             <p className="hint">
               <Info size={13} className="inline-icon" /> The source must exist and be funded on this
               network. On testnet, fund a fresh account with Friendbot first.
@@ -164,6 +220,56 @@ export default function Simulator({ network }: { network: NetworkId }) {
                     simulation-adjusted estimate from <code className="inline-code">prepareTransaction</code>.
                   </p>
                 </Card>
+
+                <Card>
+                  <div className="card-head">
+                    <h2><Send size={16} /> Sign &amp; send</h2>
+                    <Badge tone={walletAddress ? "ok" : "warn"}>{walletAddress ? "Freighter ready" : "Wallet required"}</Badge>
+                  </div>
+                  {!walletAddress ? (
+                    <p className="hint">
+                      Connect your Freighter wallet (top-right) to sign and broadcast this transaction.
+                      Simulation above works without a wallet.
+                    </p>
+                  ) : !sourceIsWallet ? (
+                    <p className="hint">
+                      The source must be your connected wallet (<code className="inline-code">{shortId(walletAddress, 8, 6)}</code>).
+                      Use “Use my wallet as source”, then simulate again.
+                    </p>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-wide"
+                        disabled={sending || sendPhase === "done"}
+                        onClick={() => void onSignAndSend()}
+                      >
+                        <Send size={15} />{" "}
+                        {sendPhase === "signing"
+                          ? "Waiting for Freighter signature…"
+                          : sendPhase === "submitting"
+                            ? "Submitting to network…"
+                            : sendPhase === "confirming"
+                              ? "Confirming on-chain…"
+                              : sendPhase === "done"
+                                ? "Transaction sent ✓"
+                                : "Sign & send with Freighter"}
+                      </button>
+                      {sending ? <Spinner label="Broadcasting via Soroban RPC…" /> : null}
+                      {sendPhase === "error" && sendError ? <div className="error-text">{sendError}</div> : null}
+                      {sendPhase === "done" && sentHash ? (
+                        <div className="send-success">
+                          <Badge tone="ok">SUCCESS</Badge>
+                          <span className="mono-sm">ledger #{sentLedger ? fmtNum(sentLedger) : "—"}</span>
+                          <Addr value={sentHash} network={network} kind="tx" head={12} tail={8} />
+                        </div>
+                      ) : null}
+                      <p className="hint">
+                        Freighter will pop up to approve. Nothing is broadcast until you sign there.
+                      </p>
+                    </>
+                  )}
+                </Card>
               </>
             ) : (
               <Card>
@@ -180,6 +286,7 @@ export default function Simulator({ network }: { network: NetworkId }) {
                 <li><strong>CPU / memory</strong> footprint when the RPC reports Soroban data</li>
                 <li><strong>Auth entries</strong> your wallet will need to sign</li>
                 <li><strong>Prepared XDR</strong> ready to load into any Stellar wallet</li>
+                <li><strong>Sign &amp; send</strong> with Freighter once simulation passes</li>
               </ul>
             </Card>
           ) : null}
