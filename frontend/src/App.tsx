@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { Boxes, FlaskConical, Radar, ScanSearch, ShieldCheck } from "lucide-react";
+import { Boxes, FlaskConical, Network, Radar, ScanSearch } from "lucide-react";
 import Overview from "./pages/Overview";
 import WalletButton from "./components/WalletButton";
 import { NETWORKS, type NetworkId } from "./lib/stellar/config";
@@ -16,13 +16,15 @@ import { Spinner } from "./components/ui";
 const Explorer = lazy(() => import("./pages/Explorer"));
 const Events = lazy(() => import("./pages/Events"));
 const Simulator = lazy(() => import("./pages/Simulator"));
+const CrossChain = lazy(() => import("./pages/CrossChain"));
 
-type Tab = "overview" | "explorer" | "events" | "simulator";
+type Tab = "overview" | "explorer" | "events" | "crosschain" | "simulator";
 
 const TABS: { id: Tab; label: string; icon: typeof Radar; blurb: string }[] = [
   { id: "overview", label: "Network Pulse", icon: Radar, blurb: "Live ledgers" },
   { id: "explorer", label: "Explorer", icon: ScanSearch, blurb: "Accounts · contracts · txs" },
   { id: "events", label: "Event Sentinel", icon: Boxes, blurb: "Live events + alerts" },
+  { id: "crosschain", label: "Cross-Chain", icon: Network, blurb: "EVM · BTC · SOL · USDC corridors" },
   { id: "simulator", label: "Simulator", icon: FlaskConical, blurb: "Simulate, sign & send" },
 ];
 
@@ -90,7 +92,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark"><ShieldCheck size={20} /></div>
+          <img className="brand-logo" src="/logo.svg" alt="Stellar Sentinel logo" />
           <div>
             <div className="brand-name">Stellar Sentinel</div>
             <div className="brand-sub">Soroban observability &amp; security monitoring</div>
@@ -154,6 +156,7 @@ export default function App() {
             <Explorer network={network} walletAddress={wallet} signTxXdr={signTxXdr} />
           )}
           {tab === "events" && <Events network={network} />}
+          {tab === "crosschain" && <CrossChain network={network} />}
           {tab === "simulator" && (
             <Simulator network={network} walletAddress={wallet} signTxXdr={signTxXdr} />
           )}
@@ -164,7 +167,7 @@ export default function App() {
         <span>Stellar Sentinel · open-source monitoring for Soroban contracts</span>
         <span className="muted">
           Data: Soroban RPC + Horizon ({network === "testnet" ? "testnet" : "mainnet"}) · Signing:
-          your wallet via Stellar Wallets Kit — no secret keys in Sentinel · Not affiliated with SDF
+          your wallet via Stellar Wallets Kit — no secret keys in Sentinel · Cross-chain data via public RPCs · Not affiliated with SDF
         </span>
       </footer>
     </div>

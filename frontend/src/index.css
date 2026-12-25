@@ -314,3 +314,16 @@ tbody tr:hover { background: var(--panel-2); }
   background: #2a1215; border: 1px solid #7f2d2d; color: #fecaca;
   font-size: 12px; border-radius: 8px; padding: 6px 10px; z-index: 30;
 }
+
+/* ---------- cross-chain watchdesk ---------- */
+.brand-logo { width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; }
+.cc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+@media (max-width: 1100px) { .cc-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .cc-grid { grid-template-columns: 1fr; } }
+.cc-chain-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.cc-chain-name { font-weight: 800; display: flex; align-items: baseline; gap: 7px; }
+.cc-height { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.cc-height-label { font-size: 12px; font-weight: 600; color: var(--faint); }
+.cc-meta { color: var(--muted); font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+.cc-explorer { color: var(--faint); margin-left: 8px; white-space: nowrap; }
+.cc-explorer:hover { color: var(--accent); }

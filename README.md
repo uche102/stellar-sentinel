@@ -1,5 +1,9 @@
 # stellar-sentinel
 
+<p align="center"><img src="frontend/public/logo.svg" width="96" alt="Stellar Sentinel logo" /></p>
+
+**Live demo:** https://stellar-sentinel.vercel.app/
+
 Open-source observability and security monitoring platform for Stellar Soroban smart contracts.
 
 Stellar Sentinel has two parts:
@@ -7,8 +11,8 @@ Stellar Sentinel has two parts:
 - **`frontend/`** — a Vite + React dashboard (deployed on Vercel) that talks **directly** to
   Stellar's public Soroban RPC and Horizon APIs. No backend or database required.
 - **`src/`** — a TypeScript indexer that polls Soroban RPC `getEvents`, decodes/normalizes
-  contract events and checkpoints progress in Postgres. (Database wiring is intentionally
-  not connected yet — see `sql/schema.sql` and `.env.example` when you're ready.)
+  contract events and checkpoints progress in Postgres when `DATABASE_URL` is set
+  (see `sql/schema.sql`); with no database it runs in-memory — zero configuration needed.
 
 ## Frontend features
 
@@ -47,6 +51,25 @@ to your own wallet account.
 Bell any contract in the live feed (or paste its `C…` address) to watch it: matching
 events raise an in-page alert and a browser notification, optionally only above a
 min-amount threshold. Watchlist persists in your browser's localStorage.
+
+### 4. Cross-Chain Watchdesk (Stellar ↔ EVM · BTC · SOL)
+Stellar's 2026 story is connectivity (Axelar, Circle CCTP, LayerZero). The Watchdesk extends
+Sentinel's read-only monitoring to the corridors assets actually travel through, using only
+keyless public RPCs:
+- **Live chain status** — head block/slot + RPC latency (and live gas price on EVM chains)
+  for Stellar, Ethereum, Base, Arbitrum, Polygon, OP Mainnet, Solana and Bitcoin, refreshed
+  every 20s, each card failed-soft if a public node drops.
+- **One universal lookup** — paste a `0x` address, EVM tx hash, `G…` Stellar account, Solana
+  pubkey or BTC address and get detected balances in one view: native + **USDC** balances read
+  via `eth_call balanceOf` from each chain's Circle-issued native USDC contract, SOL and BTC
+  balances, Stellar XLM/USDC trustline balance, or a tx's status/from/to/value/gas across the
+  tracked EVM chains.
+- **USDC corridors table** — the canonical Circle-issued USDC contract/mint per network
+  (Ethereum, Base, Arbitrum, Polygon, OP, Solana, Stellar) with copy buttons, linking the
+  CCTP burn/mint rails Sentinel users actually move dollars along.
+
+Read-only throughout: Sentinel never bridges, swaps, signs for other chains, or holds keys.
+(EVM/BTC/SOL panels read mainnet; the Stellar row follows the Testnet/Mainnet toggle.)
 
 ## Run the frontend locally
 
@@ -112,10 +135,12 @@ frontend/src/
   lib/stellar/api.ts       Horizon + Soroban RPC calls (ledgers, accounts, events, txs)
   lib/stellar/decode.ts    ScVal decoding + SEP-41 event classification
   lib/stellar/simulate.ts  unsigned tx building + simulate/prepare
+  lib/crosschain.ts        public-RPC status + universal multi-chain/USDC lookup
   pages/Overview.tsx       Network Pulse
   pages/Explorer.tsx       Account & Contract Explorer
   pages/Events.tsx         Live Soroban Event Sentinel
   pages/Simulator.tsx      Transaction Simulator
+  pages/CrossChain.tsx     Cross-Chain Watchdesk (status grid, lookup, USDC corridors)
 
 src/                       backend indexer (ESM, NodeNext)
   stellar/rpc.ts           Soroban RPC client
