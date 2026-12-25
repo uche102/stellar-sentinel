@@ -308,3 +308,9 @@ tbody tr:hover { background: var(--panel-2); }
 }
 .bell-btn:hover { color: var(--accent); border-color: var(--accent-dim); }
 .bell-btn.active { color: var(--warn); border-color: #6b5316; background: #2b2110; }
+.wallet-connect-wrap { position: relative; display: inline-flex; }
+.wallet-inline-error {
+  position: absolute; right: 0; top: calc(100% + 6px); max-width: 320px;
+  background: #2a1215; border: 1px solid #7f2d2d; color: #fecaca;
+  font-size: 12px; border-radius: 8px; padding: 6px 10px; z-index: 30;
+}

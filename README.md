@@ -35,8 +35,9 @@ pause/resume the stream; expand any event to see raw decoded topics/value.
 Builds an unsigned payment (XLM or a custom asset), then runs Soroban RPC
 `simulateTransaction` + `prepareTransaction` to estimate the real fee (incl. resource
 pricing), CPU/memory footprint and auth requirements — and shows the prepared XDR.
-Connect **Freighter** and Sentinel can then *sign & send* that transaction for real
-(Sentinel only exchanges XDR — signing happens in the wallet extension).
+Connect **any Stellar wallet** (Freighter, Albedo, xBull, Lobstr, Hana, Rabet, Ledger…
+via Stellar Wallets Kit) and Sentinel can then *sign & send* that transaction for real
+(Sentinel only exchanges XDR — signing happens in the user's wallet).
 The Explorer can also fund a fresh testnet account via Friendbot and add a trustline
 to your own wallet account.
 

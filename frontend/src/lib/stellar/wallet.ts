@@ -1,70 +1,171 @@
-import {
-  getAddress,
-  getNetwork,
-  isConnected,
-  requestAccess,
-  signTransaction,
-} from "@stellar/freighter-api";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
 import { NETWORKS, getRpc, type NetworkId } from "./config";
 
 /**
- * Freighter wallet integration. Sentinel NEVER sees secret keys — the user
- * signs in the Freighter extension popup; we only exchange unsigned/signed XDR.
- * Every Freighter API call resolves to `{...} & { error? }`, so unwrap throws
- * a readable Error when the user rejects or Freighter is missing.
+ * Multi-wallet support via Stellar Wallets Kit (@creit.tech/stellar-wallets-kit):
+ * Freighter, Albedo, xBull, Hana, Rabet, Lobstr, Ledger (+ generic
+ * WalletConnect when VITE_WC_PROJECT_ID is configured). One connect modal,
+ * one signing API — Sentinel never sees secret keys; users sign in their
+ * wallet (extension popup, Albedo web flow, Lobstr QR, Ledger device…).
+ *
+ * The kit is lazy-loaded (dynamic import) so its weight only downloads when
+ * the user actually connects/signs.
  */
-function unwrap<T extends object>(res: T): T {
-  const withError = res as T & { error?: unknown };
-  if (withError.error) {
-    const message =
-      (withError.error as { message?: string })?.message ??
-      "Freighter returned an error (request rejected?)";
-    throw new Error(message);
-  }
-  return res;
+
+type KitModule = typeof import("@creit.tech/stellar-wallets-kit");
+let kitPromise: Promise<KitModule> | null = null;
+
+function toKitNetwork(kit: KitModule, network: NetworkId) {
+  return network === "mainnet" ? kit.Networks.PUBLIC : kit.Networks.TESTNET;
 }
 
-export async function freighterAvailable(): Promise<boolean> {
-  try {
-    const res = await isConnected();
-    return !res.error && res.isConnected;
-  } catch {
-    return false;
-  }
+export function networkIdFromPassphrase(passphrase: string): NetworkId {
+  return passphrase === NETWORKS.mainnet.passphrase ? "mainnet" : "testnet";
 }
 
-export async function connectWallet(): Promise<string> {
-  const res = unwrap(await requestAccess());
-  return res.address;
+async function loadKit(): Promise<KitModule> {
+  if (!kitPromise) {
+    kitPromise = (async () => {
+      const kit = await import("@creit.tech/stellar-wallets-kit");
+      const [
+        { FreighterModule },
+        { AlbedoModule },
+        { xBullModule },
+        { HanaModule },
+        { RabetModule },
+        { LobstrModule },
+        { LedgerModule },
+      ] = await Promise.all([
+        import("@creit.tech/stellar-wallets-kit/modules/freighter"),
+        import("@creit.tech/stellar-wallets-kit/modules/albedo"),
+        import("@creit.tech/stellar-wallets-kit/modules/xbull"),
+        import("@creit.tech/stellar-wallets-kit/modules/hana"),
+        import("@creit.tech/stellar-wallets-kit/modules/rabet"),
+        import("@creit.tech/stellar-wallets-kit/modules/lobstr"),
+        import("@creit.tech/stellar-wallets-kit/modules/ledger"),
+      ]);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const modules: any[] = [
+        new FreighterModule(),
+        new AlbedoModule(),
+        new xBullModule(),
+        new HanaModule(),
+        new RabetModule(),
+        new LobstrModule(),
+        new LedgerModule(),
+      ];
+
+      // Generic WalletConnect wallets (incl. mobile): opt-in via env, since
+      // it needs a WalletConnect Cloud projectId. Lobstr works without it.
+      const wcProjectId = (import.meta.env.VITE_WC_PROJECT_ID as string | undefined)?.trim();
+      if (wcProjectId) {
+        const { WalletConnectModule } = await import(
+          "@creit.tech/stellar-wallets-kit/modules/wallet-connect"
+        );
+        modules.push(
+          new WalletConnectModule({
+            projectId: wcProjectId,
+            metadata: {
+              name: "Stellar Sentinel",
+              description: "Soroban observability — sign & send transactions",
+              url: window.location.origin,
+              icons: [],
+            },
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          } as any)
+        );
+      }
+
+      kit.StellarWalletsKit.init({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        modules: modules as any,
+        network: kit.Networks.TESTNET,
+      });
+      return kit;
+    })();
+  }
+  return kitPromise;
+}
+
+/** Initialize the kit (loads the wallet modules). Safe to call repeatedly. */
+export async function initWalletKit(): Promise<void> {
+  await loadKit();
+}
+
+/** Open the kit's wallet picker (Freighter, Albedo, xBull, Lobstr, …). */
+export async function connectWallet(network: NetworkId): Promise<string> {
+  const kit = await loadKit();
+  kit.StellarWalletsKit.setNetwork(toKitNetwork(kit, network));
+  const { address } = await kit.StellarWalletsKit.authModal();
+  return address;
 }
 
 export async function connectedAddress(): Promise<string | null> {
   try {
-    const res = await getAddress();
-    if (res.error || !res.address) return null;
-    return res.address;
+    const kit = await loadKit();
+    const { address } = await kit.StellarWalletsKit.getAddress();
+    return address || null;
   } catch {
     return null;
   }
 }
 
-export async function walletNetworkPassphrase(): Promise<string | null> {
+export async function disconnectWallet(): Promise<void> {
   try {
-    const res = await getNetwork();
-    if (res.error) return null;
-    return res.networkPassphrase;
+    const kit = await loadKit();
+    await kit.StellarWalletsKit.disconnect();
   } catch {
-    return null;
+    /* already disconnected */
   }
 }
 
+/**
+ * Subscribe to kit state (connect/disconnect/account-switch/network).
+ * Fires once at startup with any restored session.
+ */
+export function onWalletState(
+  cb: (address: string | null, networkPassphrase: string | null) => void
+): () => void {
+  let unsubscribe: (() => void) | null = null;
+  let cancelled = false;
+  void loadKit()
+    .then((kit) => {
+      if (cancelled) return;
+      const offState = kit.StellarWalletsKit.on(
+        kit.KitEventType.STATE_UPDATED,
+        (e) => cb(e.payload.address ?? null, e.payload.networkPassphrase ?? null)
+      );
+      const offDisconnect = kit.StellarWalletsKit.on(
+        kit.KitEventType.DISCONNECT,
+        () => cb(null, null)
+      );
+      unsubscribe = () => {
+        offState();
+        offDisconnect();
+      };
+    })
+    .catch(() => {
+      /* kit failed to load — app remains fully usable read-only */
+    });
+  return () => {
+    cancelled = true;
+    unsubscribe?.();
+  };
+}
+
+/** Sign transaction XDR with whichever wallet the user connected. */
 export async function signXdr(
   xdr: string,
-  networkPassphrase: string,
+  network: NetworkId,
   address?: string
 ): Promise<string> {
-  const res = unwrap(await signTransaction(xdr, { networkPassphrase, address }));
+  const kit = await loadKit();
+  kit.StellarWalletsKit.setNetwork(toKitNetwork(kit, network));
+  const res = await kit.StellarWalletsKit.signTransaction(xdr, {
+    networkPassphrase: NETWORKS[network].passphrase,
+    address,
+  });
   return res.signedTxXdr;
 }
 

@@ -224,11 +224,11 @@ export default function Simulator({
                 <Card>
                   <div className="card-head">
                     <h2><Send size={16} /> Sign &amp; send</h2>
-                    <Badge tone={walletAddress ? "ok" : "warn"}>{walletAddress ? "Freighter ready" : "Wallet required"}</Badge>
+                    <Badge tone={walletAddress ? "ok" : "warn"}>{walletAddress ? "Wallet ready" : "Wallet required"}</Badge>
                   </div>
                   {!walletAddress ? (
                     <p className="hint">
-                      Connect your Freighter wallet (top-right) to sign and broadcast this transaction.
+                      Connect a wallet (top-right — Freighter, Albedo, xBull, Lobstr, Ledger…) to sign and broadcast.
                       Simulation above works without a wallet.
                     </p>
                   ) : !sourceIsWallet ? (
@@ -246,14 +246,14 @@ export default function Simulator({
                       >
                         <Send size={15} />{" "}
                         {sendPhase === "signing"
-                          ? "Waiting for Freighter signature…"
+                          ? "Waiting for wallet signature…"
                           : sendPhase === "submitting"
                             ? "Submitting to network…"
                             : sendPhase === "confirming"
                               ? "Confirming on-chain…"
                               : sendPhase === "done"
                                 ? "Transaction sent ✓"
-                                : "Sign & send with Freighter"}
+                                : "Sign & send with your wallet"}
                       </button>
                       {sending ? <Spinner label="Broadcasting via Soroban RPC…" /> : null}
                       {sendPhase === "error" && sendError ? <div className="error-text">{sendError}</div> : null}
@@ -265,7 +265,7 @@ export default function Simulator({
                         </div>
                       ) : null}
                       <p className="hint">
-                        Freighter will pop up to approve. Nothing is broadcast until you sign there.
+                        Your wallet will prompt you to approve. Nothing is broadcast until you sign there.
                       </p>
                     </>
                   )}

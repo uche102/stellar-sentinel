@@ -1,92 +1,72 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, LogOut, Wallet } from "lucide-react";
-import { NETWORKS, shortId, type NetworkId } from "../lib/stellar/config";
-import { freighterAvailable, walletNetworkPassphrase } from "../lib/stellar/wallet";
+import { shortId, type NetworkId } from "../lib/stellar/config";
 
 interface Props {
   network: NetworkId;
   address: string | null;
+  /** Network the wallet session was established on (for mismatch warning). */
+  connectedNetwork: NetworkId | null;
   onConnect: () => Promise<void>;
   onDisconnect: () => void;
 }
 
-export default function WalletButton({ network, address, onConnect, onDisconnect }: Props) {
-  const [available, setAvailable] = useState<boolean | null>(null);
+export default function WalletButton({
+  network,
+  address,
+  connectedNetwork,
+  onConnect,
+  onDisconnect,
+}: Props) {
   const [busy, setBusy] = useState(false);
-  const [walletPassphrase, setWalletPassphrase] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    void freighterAvailable().then((ok) => {
-      if (alive) setAvailable(ok);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!address) {
-      setWalletPassphrase(null);
-      return;
-    }
-    let alive = true;
-    void walletNetworkPassphrase().then((p) => {
-      if (alive) setWalletPassphrase(p);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [address, network]);
-
-  if (available === false) {
-    return (
-      <a
-        className="btn btn-ghost wallet-btn"
-        href="https://freighter.app/"
-        target="_blank"
-        rel="noreferrer"
-        title="Install the Freighter wallet extension to sign transactions"
-      >
-        <Wallet size={15} /> Get Freighter
-      </a>
-    );
-  }
+  const [error, setError] = useState<string | null>(null);
 
   if (!address) {
     return (
-      <button
-        type="button"
-        className="btn btn-primary wallet-btn"
-        disabled={busy || available === null}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onConnect();
-          } catch {
-            /* error surfaced by App-level handler state */
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <Wallet size={15} /> {busy ? "Connecting…" : "Connect wallet"}
-      </button>
+      <span className="wallet-connect-wrap">
+        <button
+          type="button"
+          className="btn btn-primary wallet-btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await onConnect();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+          title="Freighter, Albedo, xBull, Lobstr, Ledger & more via Stellar Wallets Kit"
+        >
+          <Wallet size={15} /> {busy ? "Connecting…" : "Connect wallet"}
+        </button>
+        {error ? <span className="wallet-inline-error" title={error}>{error}</span> : null}
+      </span>
     );
   }
 
-  const mismatch =
-    walletPassphrase !== null && walletPassphrase !== NETWORKS[network].passphrase;
+  const mismatch = connectedNetwork !== null && connectedNetwork !== network;
 
   return (
     <div className="wallet-chip" title={address}>
       <span className="mono-sm">{shortId(address, 6, 5)}</span>
       {mismatch ? (
-        <span className="wallet-warn" title="Freighter is on a different network than the app — switch it in Freighter">
-          <AlertTriangle size={13} /> network mismatch
+        <span
+          className="wallet-warn"
+          title={`Wallet connected on ${connectedNetwork}, app showing ${network} — signing will switch the kit to the app network; also check your wallet's own network setting.`}
+        >
+          <AlertTriangle size={13} /> {connectedNetwork} ≠ app {network}
         </span>
       ) : null}
-      <button type="button" className="copy-btn" onClick={onDisconnect} title="Disconnect (local only — also revoke in Freighter)">
+      <button
+        type="button"
+        className="copy-btn"
+        onClick={onDisconnect}
+        title="Disconnect wallet"
+      >
         <LogOut size={13} />
       </button>
     </div>

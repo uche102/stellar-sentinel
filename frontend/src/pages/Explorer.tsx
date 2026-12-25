@@ -202,7 +202,7 @@ export default function Explorer({
           </div>
           <p className="hint" style={{ marginTop: 0 }}>
             This account doesn't exist on testnet yet. Friendbot can airdrop it 10,000 XLM so you
-            can look it up, simulate from it, or sign with it after connecting Freighter.
+            can look it up, simulate from it, or sign with it after connecting a wallet.
           </p>
           <button type="button" className="btn btn-primary" disabled={funding} onClick={() => void onFundAccount()}>
             <Droplets size={15} /> {funding ? "Funding via Friendbot…" : "Fund with Friendbot"}
@@ -395,7 +395,7 @@ function TxResult({ network, tx }: { network: NetworkId; tx: TxInfo }) {
   );
 }
 
-/** Add a trustline for the connected wallet's own account (Freighter-signed). */
+/** Add a trustline for the connected wallet's own account (Wallet-signed). */
 function TrustlineAction({
   network,
   walletAddress,
@@ -463,7 +463,7 @@ function TrustlineAction({
     <Card>
       <div className="card-head">
         <h2><UserRound size={16} /> This is your wallet — add a trustline</h2>
-        <Badge tone={phase === "done" ? "ok" : "accent"}>{phase === "done" ? "done" : "Freighter-signed"}</Badge>
+        <Badge tone={phase === "done" ? "ok" : "accent"}>{phase === "done" ? "done" : "Wallet-signed"}</Badge>
       </div>
       <form onSubmit={(e) => void submit(e)} className="form">
         <div className="two-col">
@@ -477,10 +477,10 @@ function TrustlineAction({
           </label>
         </div>
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {phase === "signing" ? "Waiting for Freighter…" : phase === "sending" ? "Submitting…" : `Add ${code.trim().toUpperCase() || "asset"} trustline (max limit)`}
+          {phase === "signing" ? "Waiting for wallet…" : phase === "sending" ? "Submitting…" : `Add ${code.trim().toUpperCase() || "asset"} trustline (max limit)`}
         </button>
         {msg ? <div className={phase === "error" ? "field-error" : "hint"}>{msg}</div> : null}
-        <p className="hint">A trustline lets your account hold this asset. Freighter signs; Sentinel never sees keys. Cost: one-time reserve (0.5 XLM per subentry).</p>
+        <p className="hint">A trustline lets your account hold this asset. Your wallet signs; Sentinel never sees keys. Cost: one-time reserve (0.5 XLM per subentry).</p>
       </form>
     </Card>
   );

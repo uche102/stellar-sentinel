@@ -3,7 +3,14 @@ import { Boxes, FlaskConical, Radar, ScanSearch, ShieldCheck } from "lucide-reac
 import Overview from "./pages/Overview";
 import WalletButton from "./components/WalletButton";
 import { NETWORKS, type NetworkId } from "./lib/stellar/config";
-import { connectedAddress, connectWallet, freighterAvailable, signXdr } from "./lib/stellar/wallet";
+import {
+  connectWallet,
+  disconnectWallet,
+  initWalletKit,
+  networkIdFromPassphrase,
+  onWalletState,
+  signXdr,
+} from "./lib/stellar/wallet";
 import { Spinner } from "./components/ui";
 
 const Explorer = lazy(() => import("./pages/Explorer"));
@@ -28,41 +35,42 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(() => tabFromHash());
   const [network, setNetwork] = useState<NetworkId>("testnet");
   const [wallet, setWallet] = useState<string | null>(null);
+  const [walletNetwork, setWalletNetwork] = useState<NetworkId | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
 
-  // Restore an already-approved Freighter connection on load.
+  // Restore any previous wallet session via Stellar Wallets Kit state,
+  // and keep React state in sync with connect/disconnect/account switches.
   useEffect(() => {
-    let alive = true;
-    void (async () => {
-      if (await freighterAvailable()) {
-        const addr = await connectedAddress();
-        if (alive && addr) setWallet(addr);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+    void initWalletKit().catch(() => {});
+    const off = onWalletState((address, passphrase) => {
+      setWallet(address);
+      setWalletNetwork(address && passphrase ? networkIdFromPassphrase(passphrase) : null);
+    });
+    return off;
   }, []);
 
   const handleConnect = useCallback(async () => {
     setWalletError(null);
     try {
-      const address = await connectWallet();
+      const address = await connectWallet(network);
       setWallet(address);
+      setWalletNetwork(network);
     } catch (e) {
       setWalletError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [network]);
 
   const handleDisconnect = useCallback(() => {
+    void disconnectWallet();
     setWallet(null);
+    setWalletNetwork(null);
     setWalletError(null);
   }, []);
 
-  /** Sign XDR with Freighter for the currently selected app network. */
+  /** Sign XDR with the connected wallet (any Stellar Wallets Kit wallet). */
   const signTxXdr = useCallback(
     async (xdr: string) => {
-      return signXdr(xdr, NETWORKS[network].passphrase, wallet ?? undefined);
+      return signXdr(xdr, network, wallet ?? undefined);
     },
     [network, wallet]
   );
@@ -106,6 +114,7 @@ export default function App() {
           <WalletButton
             network={network}
             address={wallet}
+            connectedNetwork={walletNetwork}
             onConnect={handleConnect}
             onDisconnect={handleDisconnect}
           />
@@ -155,7 +164,7 @@ export default function App() {
         <span>Stellar Sentinel · open-source monitoring for Soroban contracts</span>
         <span className="muted">
           Data: Soroban RPC + Horizon ({network === "testnet" ? "testnet" : "mainnet"}) · Signing:
-          Freighter wallet only — no secret keys in Sentinel · Not affiliated with SDF
+          your wallet via Stellar Wallets Kit — no secret keys in Sentinel · Not affiliated with SDF
         </span>
       </footer>
     </div>
