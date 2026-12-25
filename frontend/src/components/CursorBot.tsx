@@ -1,15 +1,49 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Sentinel Bot — a tiny robot companion that trails the cursor with a soft
- * lag, tilts into its movement, and watches the pointer with its eyes.
- * Purely decorative: pointer-events none, hidden on touch devices, and
- * parked still for reduced-motion users.
+ * lag, tilts into its movement, watches the pointer with its eyes, and
+ * talks: click it and it speaks a page-aware tip in a speech bubble.
+ * Decorative: hidden on touch devices, parked still for reduced-motion.
  */
+
+const PAGE_LINES: Record<string, string[]> = {
+  overview: [
+    "Hi! I'm the Sentinel Bot. Network Pulse shows live ledgers and transaction volume as they happen.",
+    "Tip: switch between testnet and mainnet at the top, I'll follow you either way.",
+  ],
+  events: [
+    "This is Event Sentinel: contract events, decoded live. Bell any contract to get alerted.",
+    "Leave this tab open and I'll watch the stream with you.",
+  ],
+  explorer: [
+    "Explorer: paste any account, contract, or transaction hash and I'll show you what's inside.",
+    "New to testnet? The Explorer can fund a fresh account with Friendbot.",
+  ],
+  simulator: [
+    "Simulator: we estimate the fee first, then your wallet signs. No surprises, no keys here.",
+    "Try a payment, watch the simulation, then send it for real.",
+  ],
+  crosschain: [
+    "Cross-Chain Watchdesk: one address, checked across many networks at once, USDC included.",
+    "Stellar fees versus Ethereum gas? The cards up top tell the story.",
+  ],
+};
+
+const GENERIC_LINES = [
+  "Hi! I'm the Sentinel Bot, your guide around Stellar Sentinel. Click me anytime for a tip.",
+  "Your secret keys never touch Sentinel. Signing always happens in your wallet.",
+  "That's all from me for now. Go explore, I'll be right behind you!",
+];
+
 export default function CursorBot() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const pupilL = useRef<SVGCircleElement>(null);
   const pupilR = useRef<SVGCircleElement>(null);
+  const counterRef = useRef(0);
+  const hideTimer = useRef<number | null>(null);
+  const [bubble, setBubble] = useState<string | null>(null);
+  const [hop, setHop] = useState(false);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -26,7 +60,7 @@ export default function CursorBot() {
 
     const clamp = () => {
       x = Math.max(44, Math.min(window.innerWidth - 44, x));
-      y = Math.max(70, Math.min(window.innerHeight - 56, y));
+      y = Math.max(90, Math.min(window.innerHeight - 56, y));
     };
     const place = (rot: number) => {
       wrap.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
@@ -69,8 +103,69 @@ export default function CursorBot() {
     };
   }, []);
 
+  useEffect(
+    () => () => {
+      if (hideTimer.current) window.clearTimeout(hideTimer.current);
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        /* no-op */
+      }
+    },
+    []
+  );
+
+  function pickLine(): string {
+    const hash = window.location.hash.replace("#", "");
+    const pool = PAGE_LINES[hash] ?? GENERIC_LINES;
+    const line = pool[counterRef.current % pool.length] ?? "Hi! I'm the Sentinel Bot!";
+    counterRef.current += 1;
+    return line;
+  }
+
+  function speak(line: string) {
+    setBubble(line);
+    setHop(true);
+    if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => {
+      setBubble(null);
+      setHop(false);
+    }, 5600);
+    try {
+      const synth = window.speechSynthesis;
+      if (synth) {
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(line);
+        u.rate = 1.03;
+        u.pitch = 1.15;
+        synth.speak(u);
+      }
+    } catch {
+      /* speech unavailable — the bubble still shows the line */
+    }
+  }
+
   return (
-    <div ref={wrapRef} className="cursor-bot" aria-hidden="true">
+    <div
+      ref={wrapRef}
+      className={`cursor-bot${hop ? " bot-hop" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label="Ask the Sentinel Bot for a tip"
+      title="Click me — I'll talk!"
+      onClick={() => speak(pickLine())}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          speak(pickLine());
+        }
+      }}
+    >
+      {bubble ? (
+        <div className="bot-bubble" role="status">
+          {bubble}
+        </div>
+      ) : null}
       <svg viewBox="0 0 64 64" className="bot-svg" role="img">
         <defs>
           <linearGradient id="bot-head" x1="0" y1="0" x2="1" y2="1">

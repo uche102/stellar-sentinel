@@ -15,6 +15,8 @@ type SendPhase = "idle" | "signing" | "submitting" | "confirming" | "done" | "er
  * user signs in Freighter → sendTransaction → poll for confirmation.
  * Sentinel never sees a secret key.
  */
+import PreviewVideo from "../components/PreviewVideo";
+
 export default function Simulator({
   network,
   walletAddress,
@@ -106,6 +108,13 @@ export default function Simulator({
 
   return (
     <div className="page">
+      <PreviewVideo
+        src="/previews/simulator.mp4"
+        poster="/previews/simulator.jpg"
+        title="8s preview · Simulator"
+        caption="Simulate first, sign in your wallet, send — the real tool is below."
+        reopenLabel="Watch the Simulator preview (8s)"
+      />
       <div className="page-head">
         <div>
           <h1>Transaction Simulator</h1>

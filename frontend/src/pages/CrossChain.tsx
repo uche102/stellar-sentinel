@@ -34,6 +34,8 @@ const EXAMPLES: { label: string; value: string }[] = [
   { label: "Example Stellar account", value: "GCJK26HEMS2SMUVIZBWUFM7R3WAYYK2N3NB6P3NTNO4DML36P4D5C5LB" },
 ];
 
+import PreviewVideo from "../components/PreviewVideo";
+
 export default function CrossChain({ network }: { network: NetworkId }) {
   const [statuses, setStatuses] = useState<ChainStatus[] | null>(null);
   const [paused, setPaused] = useState(false);
@@ -102,6 +104,13 @@ export default function CrossChain({ network }: { network: NetworkId }) {
 
   return (
     <div className="page">
+      <PreviewVideo
+        src="/previews/crosschain.mp4"
+        poster="/previews/crosschain.jpg"
+        title="8s preview · Cross-Chain Watchdesk"
+        caption="Eight networks, one lookup — the cards below are live."
+        reopenLabel="Watch the Cross-Chain preview (8s)"
+      />
       <div className="page-head">
         <div>
           <h1>Cross-Chain Watchdesk</h1>

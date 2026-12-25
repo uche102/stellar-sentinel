@@ -32,6 +32,8 @@ function kindTone(kind: EventKind): string {
  * Polls RPC getEvents, decodes ScVal topics/values in the browser and
  * classifies them the same way the backend indexer (src/stellar/) does.
  */
+import PreviewVideo from "../components/PreviewVideo";
+
 export default function Events({ network }: { network: NetworkId }) {
   const [events, setEvents] = useState<DecodedEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -202,6 +204,13 @@ export default function Events({ network }: { network: NetworkId }) {
 
   return (
     <div className="page">
+      <PreviewVideo
+        src="/previews/events.mp4"
+        poster="/previews/events.jpg"
+        title="8s preview · Event Sentinel"
+        caption="Decoded events stream in below — this preview loops every 8 seconds."
+        reopenLabel="Watch the Event Sentinel preview (8s)"
+      />
       <div className="page-head">
         <div>
           <h1>Live Soroban Event Sentinel</h1>

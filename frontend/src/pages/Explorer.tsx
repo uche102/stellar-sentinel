@@ -40,6 +40,8 @@ function classifyInput(raw: string): { kind: "account" | "contract" | "tx"; valu
   };
 }
 
+import PreviewVideo from "../components/PreviewVideo";
+
 export default function Explorer({
   network,
   walletAddress,
@@ -149,6 +151,13 @@ export default function Explorer({
 
   return (
     <div className="page">
+      <PreviewVideo
+        src="/previews/explorer.mp4"
+        poster="/previews/explorer.jpg"
+        title="8s preview · Explorer"
+        caption="Accounts, contracts and transactions — the real lookup below is live."
+        reopenLabel="Watch the Explorer preview (8s)"
+      />
       <div className="page-head">
         <div>
           <h1>Account &amp; Contract Explorer</h1>
