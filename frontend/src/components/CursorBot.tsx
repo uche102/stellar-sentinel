@@ -30,6 +30,20 @@ const PAGE_LINES: Record<string, string[]> = {
   ],
 };
 
+const PAGE_CLIP: Record<string, { clip: number; text: string }> = {
+  overview: { clip: 2, text: "Hi! I'm the Sentinel Bot. Network Pulse shows live ledgers and transaction volume as they happen." },
+  events: { clip: 3, text: "This is Event Sentinel: contract events, decoded live. Bell any contract to get alerted." },
+  explorer: { clip: 4, text: "Explorer: paste any account, contract, or transaction hash and I'll show you what's inside." },
+  simulator: { clip: 5, text: "Simulator: we estimate the fee first, then your wallet signs. No surprises, no keys here." },
+  crosschain: { clip: 6, text: "Cross-Chain Watchdesk: one address, checked across many networks at once, USDC included." },
+};
+
+const GENERIC_CLIPS = [
+  { clip: 1, text: "Hi! I'm the Sentinel Bot, your guide around Stellar Sentinel. Click me anytime for a tip." },
+  { clip: 7, text: "Your secret keys never touch Sentinel. Signing always happens in your wallet." },
+  { clip: 8, text: "That's all from me for now. Go explore, I'll be right behind you!" },
+];
+
 const GENERIC_LINES = [
   "Hi! I'm the Sentinel Bot, your guide around Stellar Sentinel. Click me anytime for a tip.",
   "Your secret keys never touch Sentinel. Signing always happens in your wallet.",
@@ -42,6 +56,7 @@ export default function CursorBot() {
   const pupilR = useRef<SVGCircleElement>(null);
   const counterRef = useRef(0);
   const hideTimer = useRef<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [bubble, setBubble] = useState<string | null>(null);
   const [hop, setHop] = useState(false);
 
@@ -107,6 +122,7 @@ export default function CursorBot() {
     () => () => {
       if (hideTimer.current) window.clearTimeout(hideTimer.current);
       try {
+        audioRef.current?.pause();
         window.speechSynthesis?.cancel();
       } catch {
         /* no-op */
@@ -115,22 +131,18 @@ export default function CursorBot() {
     []
   );
 
-  function pickLine(): string {
+  function pickLine(): { text: string; clip?: number } {
     const hash = window.location.hash.replace("#", "");
-    const pool = PAGE_LINES[hash] ?? GENERIC_LINES;
-    const line = pool[counterRef.current % pool.length] ?? "Hi! I'm the Sentinel Bot!";
+    const n = counterRef.current;
     counterRef.current += 1;
-    return line;
+    const pageClip = PAGE_CLIP[hash];
+    const second = PAGE_LINES[hash]?.[1];
+    if (pageClip && n % 3 !== 2) return pageClip;
+    if (second && n % 3 === 2) return { text: second };
+    return GENERIC_CLIPS[Math.abs(n) % GENERIC_CLIPS.length] ?? { clip: 1, text: "Hi! I'm the Sentinel Bot!" };
   }
 
-  function speak(line: string) {
-    setBubble(line);
-    setHop(true);
-    if (hideTimer.current) window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => {
-      setBubble(null);
-      setHop(false);
-    }, 5600);
+  function tts(line: string) {
     try {
       const synth = window.speechSynthesis;
       if (synth) {
@@ -143,6 +155,30 @@ export default function CursorBot() {
     } catch {
       /* speech unavailable — the bubble still shows the line */
     }
+  }
+
+  function speak(entry: { text: string; clip?: number }) {
+    const { text, clip } = entry;
+    setBubble(text);
+    setHop(true);
+    if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => {
+      setBubble(null);
+      setHop(false);
+    }, 5600);
+    try {
+      window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
+      if (clip) {
+        const a = new Audio(`/bot/line-${clip}.mp3`);
+        audioRef.current = a;
+        a.play().catch(() => tts(text));
+        return;
+      }
+    } catch {
+      /* fall through to browser TTS */
+    }
+    tts(text);
   }
 
   return (
