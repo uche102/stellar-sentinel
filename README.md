@@ -61,7 +61,9 @@ npm run dev            # tsx src/index.ts — polls forever by default
 
 Apply `sql/schema.sql` to your Postgres first (creates `events` + `indexer_state`,
 matching `src/database/`). The indexer checkpoints the last processed ledger per network,
-so restarts resume where they stopped.
+so restarts resume where they stopped. **No database?** Leave `DATABASE_URL` unset and
+the indexer runs in-memory (events to stdout/logs, RAM checkpoint) — fine for demos;
+set it for persistent storage.
 
 ### Deploy the backend on Render
 
@@ -79,7 +81,7 @@ The repo ships a [`render.yaml`](render.yaml) Blueprint (Background Worker).
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | **yes** | — | Postgres connection string (tables from `sql/schema.sql`) |
+| `DATABASE_URL` | no | — | Postgres connection string (tables from `sql/schema.sql`). Unset = in-memory mode |
 | `STELLAR_RPC_URL` | no | `https://soroban-testnet.stellar.org` | Soroban RPC endpoint |
 | `STELLAR_NETWORK` | no | `stellar-testnet` | Checkpoint key in `indexer_state` |
 | `INDEXER_INTERVAL_MS` | no | `15000` | Poll interval for the indexing loop |

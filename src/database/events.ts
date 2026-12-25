@@ -1,6 +1,6 @@
 import { db } from "./db.js";
 
-export async function saveEvent(event: {
+export interface SentinelEvent {
   id: string;
   contractId: string;
   txHash: string;
@@ -9,7 +9,21 @@ export async function saveEvent(event: {
   type: string;
   topics: unknown[];
   value: unknown;
-}) {
+}
+
+function stringify(value: unknown): string {
+  return JSON.stringify(value, (_, v) =>
+    typeof v === "bigint" ? v.toString() : v
+  );
+}
+
+export async function saveEvent(event: SentinelEvent) {
+  if (!db) {
+    // In-memory mode: stdout is the sink (e.g. Render logs).
+    console.log(`[event] ${stringify(event)}`);
+    return;
+  }
+
   await db.query(
     `
     INSERT INTO events (
@@ -32,12 +46,8 @@ export async function saveEvent(event: {
       event.ledger,
       event.eventName,
       event.type,
-      JSON.stringify(event.topics, (_, value) =>
-        typeof value === "bigint" ? value.toString() : value
-      ),
-      JSON.stringify(event.value, (_, value) =>
-        typeof value === "bigint" ? value.toString() : value
-      ),
+      stringify(event.topics),
+      stringify(event.value),
     ]
   );
 }

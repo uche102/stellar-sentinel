@@ -3,7 +3,8 @@
 # Or create the service manually with the same values (see README).
 #
 # DATABASE_URL is a secret: `sync: false` means Render prompts you to
-# paste it in the dashboard instead of storing it in git.
+# paste it in the dashboard instead of storing it in git. It is OPTIONAL
+# in code — the indexer runs in-memory without it (see src/database/db.ts).
 
 services:
   - type: worker
@@ -15,7 +16,9 @@ services:
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     envVars:
-      # REQUIRED — Postgres connection string (Supabase pooler or any Postgres).
+      # OPTIONAL — Postgres connection string (Supabase pooler or any Postgres).
+      # Set it for persistent events/checkpoints. Leave unset/empty to run
+      # in-memory: events go to stdout (Render logs), checkpoint in RAM.
       # Dashboard → Project Settings → Database → Connection string.
       - key: DATABASE_URL
         sync: false

@@ -9,7 +9,7 @@ import {
   getLastProcessedLedger,
   updateLastProcessedLedger,
 } from "./database/indexer-state.js";
-import { testDatabaseConnection } from "./database/db.js";
+import { testDatabaseConnection, hasDatabase } from "./database/db.js";
 
 const NETWORK = process.env.STELLAR_NETWORK ?? "stellar-testnet";
 const INTERVAL_MS = Number(process.env.INDEXER_INTERVAL_MS ?? 15_000);
@@ -79,6 +79,7 @@ function startHealthServer(): void {
         JSON.stringify({
           status: lastError ? "degraded" : "ok",
           network: NETWORK,
+          persistence: hasDatabase ? "postgres" : "memory",
           checkpoint,
           lastRunAt,
           lastError,
@@ -109,16 +110,27 @@ async function main() {
   console.log("========================");
   console.log(`Network: ${NETWORK}`);
   console.log(
+    hasDatabase
+      ? "Database: PostgreSQL (DATABASE_URL set) — events + checkpoint"
+      : "Database: NONE (in-memory mode — events → stdout/logs, checkpoint in RAM)"
+  );
+  console.log(
     RUN_ONCE
       ? "Mode: run once (INDEXER_ONCE=true)"
       : `Mode: polling every ${INTERVAL_MS}ms (set INDEXER_ONCE=true for a single pass)`
   );
 
-  const database = await testDatabaseConnection();
-  console.log("PostgreSQL connected");
-  console.log(`Database time: ${database.current_time}`);
+  if (hasDatabase) {
+    const database = await testDatabaseConnection();
+    console.log("PostgreSQL connected");
+    console.log(`Database time: ${database.current_time}`);
+  }
 
-  startHealthServer();
+  // Health server only matters for the long-running (loop) mode; in
+  // run-once mode it would keep the process alive after finishing.
+  if (!RUN_ONCE) {
+    startHealthServer();
+  }
 
   // Poll forever (Render worker style) unless INDEXER_ONCE=true.
   // Transient RPC/DB errors are logged, not fatal — the next pass retries

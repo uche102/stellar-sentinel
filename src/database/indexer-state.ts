@@ -1,8 +1,18 @@
 import { db } from "./db.js";
 
+// In-memory fallback checkpoints (no DATABASE_URL mode). Lost on restart —
+// the indexer then re-processes the last ~100 ledgers, which is safe
+// because event inserts are idempotent (ON CONFLICT DO NOTHING) and, in
+// this mode, events only go to stdout anyway.
+const memoryCheckpoints = new Map<string, number>();
+
 export async function getLastProcessedLedger(
   network: string
 ): Promise<number | null> {
+  if (!db) {
+    return memoryCheckpoints.get(network) ?? null;
+  }
+
   const result = await db.query(
     `
     SELECT last_processed_ledger
@@ -23,6 +33,11 @@ export async function updateLastProcessedLedger(
   network: string,
   ledger: number
 ): Promise<void> {
+  if (!db) {
+    memoryCheckpoints.set(network, ledger);
+    return;
+  }
+
   await db.query(
     `
     INSERT INTO indexer_state (
