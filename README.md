@@ -52,15 +52,44 @@ Deploying to Vercel: set the project **Root Directory** to `frontend`, framework
 ## Run the indexer backend
 
 ```bash
-cp .env.example .env   # set DATABASE_URL (Postgres) when you're ready to connect a DB
+cp .env.example .env   # set DATABASE_URL (Postgres)
 npm install
-npm run dev            # tsx src/index.ts
+npm run dev            # tsx src/index.ts — polls forever by default
+# single pass instead: INDEXER_ONCE=true npm run dev
 # or: npm run build && npm start
 ```
 
 Apply `sql/schema.sql` to your Postgres first (creates `events` + `indexer_state`,
 matching `src/database/`). The indexer checkpoints the last processed ledger per network,
 so restarts resume where they stopped.
+
+### Deploy the backend on Render
+
+The repo ships a [`render.yaml`](render.yaml) Blueprint (Background Worker).
+
+1. In Render: **New + → Blueprint**, connect `uche102/stellar-sentinel`
+   (branch `arena/f1ba2250-stellar-sentinel`, or `main` after merging).
+   The Blueprint pre-fills build/start commands — no manual config needed.
+2. When prompted, paste **`DATABASE_URL`** (secret — never commit it):
+   Supabase → Project Settings → Database → **Connection string** (Session pooler,
+   port 6543 recommended for long-lived connections), or any other Postgres.
+3. Deploy. Logs should show `PostgreSQL connected`, then `Processing ledgers …`
+   every `INDEXER_INTERVAL_MS`. `GET /health` on `$PORT` reports checkpoint/last-run
+   status (useful if you run it as a Web Service instead of a Worker).
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | **yes** | — | Postgres connection string (tables from `sql/schema.sql`) |
+| `STELLAR_RPC_URL` | no | `https://soroban-testnet.stellar.org` | Soroban RPC endpoint |
+| `STELLAR_NETWORK` | no | `stellar-testnet` | Checkpoint key in `indexer_state` |
+| `INDEXER_INTERVAL_MS` | no | `15000` | Poll interval for the indexing loop |
+| `INDEXER_ONCE` | no | `false` | `true` = single pass then exit (local checks) |
+| `PORT` | no | `10000` | Health-server port; Render injects it for web services |
+| `NODE_ENV` | no | — | Set `production` on Render |
+
+> Worker vs Web Service: a **Background Worker** runs the loop continuously (recommended).
+> A free-tier **Web Service** also works — it binds `$PORT` and serves `/health` — but Render
+> sleeps free web services when idle, pausing indexing until the next request/deploy.
 
 ## Architecture
 

@@ -1,0 +1,30 @@
+# Stellar Sentinel backend (indexer) — Render Blueprint
+# Import in the Render dashboard: New + → Blueprint → connect this repo.
+# Or create the service manually with the same values (see README).
+#
+# DATABASE_URL is a secret: `sync: false` means Render prompts you to
+# paste it in the dashboard instead of storing it in git.
+
+services:
+  - type: worker
+    name: stellar-sentinel-indexer
+    runtime: node
+    region: frankfurt
+    plan: starter
+    branch: arena/f1ba2250-stellar-sentinel
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      # REQUIRED — Postgres connection string (Supabase pooler or any Postgres).
+      # Dashboard → Project Settings → Database → Connection string.
+      - key: DATABASE_URL
+        sync: false
+      # OPTIONAL — have sane defaults in code; set here to be explicit.
+      - key: STELLAR_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: STELLAR_NETWORK
+        value: stellar-testnet
+      - key: INDEXER_INTERVAL_MS
+        value: "15000"
+      - key: NODE_ENV
+        value: production
