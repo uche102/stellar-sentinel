@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Boxes, FlaskConical, Network, Radar, ScanSearch } from "lucide-react";
 import Overview from "./pages/Overview";
 import WalletButton from "./components/WalletButton";
+import Background from "./components/Background";
 import { NETWORKS, type NetworkId } from "./lib/stellar/config";
 import {
   connectWallet,
@@ -90,6 +91,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Background />
       <header className="topbar">
         <div className="brand">
           <img className="brand-logo" src="/logo.svg" alt="Stellar Sentinel logo" />
