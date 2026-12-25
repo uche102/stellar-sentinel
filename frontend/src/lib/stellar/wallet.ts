@@ -1,5 +1,12 @@
+import { Buffer } from "buffer";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
 import { NETWORKS, getRpc, type NetworkId } from "./config";
+
+// Wallet-kit modules (freighter/varial, xbull, ledger…) reference Node's
+// global `Buffer` at import time. Polyfill before any dynamic import below.
+if (typeof globalThis.Buffer === "undefined") {
+  globalThis.Buffer = Buffer;
+}
 
 /**
  * Multi-wallet support via Stellar Wallets Kit (@creit.tech/stellar-wallets-kit):
