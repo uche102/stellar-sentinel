@@ -1,2 +1,84 @@
 # stellar-sentinel
+
 Open-source observability and security monitoring platform for Stellar Soroban smart contracts.
+
+Stellar Sentinel has two parts:
+
+- **`frontend/`** — a Vite + React dashboard (deployed on Vercel) that talks **directly** to
+  Stellar's public Soroban RPC and Horizon APIs. No backend or database required.
+- **`src/`** — a TypeScript indexer that polls Soroban RPC `getEvents`, decodes/normalizes
+  contract events and checkpoints progress in Postgres. (Database wiring is intentionally
+  not connected yet — see `sql/schema.sql` and `.env.example` when you're ready.)
+
+## Frontend features
+
+### 1. Network Pulse (live network overview)
+Latest ledger, average close time, ≈tx/s, success rate, protocol version and base fee from
+Horizon, plus a transactions-per-ledger bar chart and RPC health. Auto-refreshes every 8s.
+Testnet/mainnet toggle in the header.
+
+### 2. Account & Contract Explorer
+Look up any of:
+- **G… account** — balances/trustlines, sequence, signers, thresholds, auth flags (Horizon)
+- **C… contract** — SAC balance, contract instance, and its most recent decoded events (RPC)
+- **64-char tx hash** — status, fee charged, operations, source account (RPC, envelope parsed)
+
+IDs are validated client-side with `StrKey` checksums before any request is made.
+
+### 3. Live Soroban Event Sentinel
+Polls RPC `getEvents` every 6s, decodes ScVal topics/values in the browser and classifies
+SEP-41 style events (`transfer`, `approve`, `mint`, `burn`, `clawback`, …) — the same
+normalizer logic as the backend indexer. Filter by kind, contract, tx hash or event name;
+pause/resume the stream; expand any event to see raw decoded topics/value.
+
+### Bonus: Transaction Simulator
+Builds an unsigned payment (XLM or a custom asset), then runs Soroban RPC
+`simulateTransaction` + `prepareTransaction` to estimate the real fee (incl. resource
+pricing), CPU/memory footprint and auth requirements — and shows the prepared XDR.
+**No secret keys are ever collected or transmitted.**
+
+## Run the frontend locally
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Production build: `npm run build` (output in `frontend/dist`).
+Deploying to Vercel: set the project **Root Directory** to `frontend`, framework preset
+**Vite** — no environment variables needed, the app only calls public Stellar endpoints.
+
+## Run the indexer backend
+
+```bash
+cp .env.example .env   # set DATABASE_URL (Postgres) when you're ready to connect a DB
+npm install
+npm run dev            # tsx src/index.ts
+# or: npm run build && npm start
+```
+
+Apply `sql/schema.sql` to your Postgres first (creates `events` + `indexer_state`,
+matching `src/database/`). The indexer checkpoints the last processed ledger per network,
+so restarts resume where they stopped.
+
+## Architecture
+
+```
+frontend/src/
+  lib/stellar/config.ts    networks (testnet/mainnet), RPC client cache, stroop helpers
+  lib/stellar/api.ts       Horizon + Soroban RPC calls (ledgers, accounts, events, txs)
+  lib/stellar/decode.ts    ScVal decoding + SEP-41 event classification
+  lib/stellar/simulate.ts  unsigned tx building + simulate/prepare
+  pages/Overview.tsx       Network Pulse
+  pages/Explorer.tsx       Account & Contract Explorer
+  pages/Events.tsx         Live Soroban Event Sentinel
+  pages/Simulator.tsx      Transaction Simulator
+
+src/                       backend indexer (ESM, NodeNext)
+  stellar/rpc.ts           Soroban RPC client
+  stellar/events.ts        paginated getEvents
+  stellar/decoder.ts       ScVal -> JS, contract ID normalization
+  stellar/normalizer.ts    transfer / approve / fee classification
+  database/                Postgres persistence + ledger checkpoints
+```

@@ -2,7 +2,7 @@
   "name": "stellar-sentinel",
   "version": "1.0.0",
   "description": "Open-source observability and security monitoring platform for Stellar Soroban smart contracts.",
-  "main": "index.js",
+  "main": "dist/index.js",
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
@@ -29,5 +29,6 @@
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.13",
     "typescript": "^7.0.2"
-  }
+  },
+  "type": "module"
 }

@@ -1,4 +1,4 @@
-import { stellarRpc } from "./rpc";
+import { stellarRpc } from "./rpc.js";
 
 export async function getLatestLedger(): Promise<number> {
   const result = await stellarRpc.getLatestLedger();

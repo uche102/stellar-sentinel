@@ -5,3 +5,7 @@ dist/
 *.js.map
 *.d.ts
 *.d.ts.map
+
+.vercel/
+.env.local
+*.tsbuildinfo

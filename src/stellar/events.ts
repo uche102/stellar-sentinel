@@ -1,4 +1,4 @@
-import { stellarRpc } from "./rpc";
+import { stellarRpc } from "./rpc.js";
 
 export async function getEventsBetween(
   startLedger: number,

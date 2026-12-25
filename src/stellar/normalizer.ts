@@ -1,8 +1,8 @@
-import { decodeEvent } from "./decoder";
+import { decodeEvent } from "./decoder.js";
 
 export function normalizeEvent(event: {
   id: string;
-  contractId: string;
+  contractId?: unknown;
   ledger: number;
   txHash: string;
   topic: unknown[];

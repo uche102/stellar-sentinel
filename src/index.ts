@@ -1,16 +1,16 @@
-require("dotenv/config");
+import "dotenv/config";
 
-const { getLatestLedger } = require("./stellar/latest-ledger");
-const { getEventsBetween } = require("./stellar/events");
-const { normalizeEvent } = require("./stellar/normalizer");
-const { saveEvent } = require("./database/events");
-const {
+import { getLatestLedger } from "./stellar/latest-ledger.js";
+import { getEventsBetween } from "./stellar/events.js";
+import { normalizeEvent } from "./stellar/normalizer.js";
+import { saveEvent } from "./database/events.js";
+import {
   getLastProcessedLedger,
   updateLastProcessedLedger,
-} = require("./database/indexer-state");
-const { testDatabaseConnection } = require("./database/db");
+} from "./database/indexer-state.js";
+import { testDatabaseConnection } from "./database/db.js";
 
-const NETWORK = "stellar-testnet";
+const NETWORK = process.env.STELLAR_NETWORK ?? "stellar-testnet";
 
 async function main() {
   console.log("Stellar Sentinel");
@@ -28,8 +28,7 @@ async function main() {
   console.log(`Latest ledger: ${latestLedger}`);
 
   // Get our checkpoint
-  const lastProcessedLedger =
-    await getLastProcessedLedger(NETWORK);
+  const lastProcessedLedger = await getLastProcessedLedger(NETWORK);
 
   let startLedger: number;
 
@@ -37,16 +36,12 @@ async function main() {
     // First run
     startLedger = Math.max(1, latestLedger - 100);
 
-    console.log(
-      `No checkpoint found. Starting from ledger ${startLedger}`
-    );
+    console.log(`No checkpoint found. Starting from ledger ${startLedger}`);
   } else {
     // Continue from where we stopped
     startLedger = lastProcessedLedger + 1;
 
-    console.log(
-      `Checkpoint found: ${lastProcessedLedger}`
-    );
+    console.log(`Checkpoint found: ${lastProcessedLedger}`);
   }
 
   // Nothing new to process
@@ -55,15 +50,10 @@ async function main() {
     return;
   }
 
-  console.log(
-    `Processing ledgers ${startLedger} → ${latestLedger}`
-  );
+  console.log(`Processing ledgers ${startLedger} → ${latestLedger}`);
 
   // Fetch events
-  const result = await getEventsBetween(
-    startLedger,
-    latestLedger
-  );
+  const result = await getEventsBetween(startLedger, latestLedger);
 
   console.log(`Events found: ${result.events.length}`);
 
@@ -79,15 +69,10 @@ async function main() {
   }
 
   // Only update checkpoint after successful processing
-  await updateLastProcessedLedger(
-    NETWORK,
-    latestLedger
-  );
+  await updateLastProcessedLedger(NETWORK, latestLedger);
 
   console.log(`Events processed: ${saved}`);
-  console.log(
-    `Checkpoint updated to ledger ${latestLedger}`
-  );
+  console.log(`Checkpoint updated to ledger ${latestLedger}`);
 }
 
 main().catch((error) => {
