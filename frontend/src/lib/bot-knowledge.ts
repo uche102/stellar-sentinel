@@ -110,7 +110,7 @@ const ENTRIES: KnowledgeEntry[] = [
       "who are you", "your name", "bot", "voice", "speak", "talk", "hover", "explain", "yourself",
     ],
     answer:
-      "I'm the Sentinel Bot! Hover anything on the page and my bubble quietly explains what it does — no sound. Click me and I'll say a page tip in my recorded voice. Ask me questions right here in this panel: try 'Is my secret key safe?', 'How does Price Guard work?' or 'Why did Polygon fail?' I answer from Sentinel's built-in knowledge, offline. Press Listen and I'll read the last answer aloud.",
+      "I'm the Sentinel Bot! Hover anything on the page and my bubble quietly explains what it does — no sound. Click me and I'll say a page tip in my recorded voice. Ask me questions right here in this panel: try 'Is my secret key safe?', 'How does Price Guard work?' or 'Why did Polygon fail?' I answer from Sentinel's knowledge first; if I don't know, I check live online sources (the GitHub repo README, Wikipedia, DuckDuckGo, and the live Price Guard oracles) and show the source. Press Listen and I'll read the last answer aloud.",
   },
   {
     keywords: ["hackathon", "dorahacks", "prize", "submit", "submission", "judging", "full orbit"],
@@ -124,8 +124,8 @@ const ENTRIES: KnowledgeEntry[] = [
   },
 ];
 
-const FALLBACK_ANSWER =
-  "Hmm, I don't have that one in my knowledge base yet — I only answer questions about Stellar Sentinel itself, offline and honestly. I can explain: what Sentinel is and what makes it stand out, wallet support and key safety, Price Guard and why Kraken sometimes fails, Cross-Chain retries and dead RPC endpoints, the CCTP planner, the Simulator, Explorer/Friendbot/trustlines, Event Sentinel alerts, Agent Payments and x402, testnet vs mainnet, fees, and the optional backend. Try one of the suggestion chips below.";
+export const FALLBACK_ANSWER =
+  "I checked my built-in Sentinel knowledge and looked online, but I still couldn't find a confident answer to that. I can explain Sentinel itself — what it is, wallets and key safety, Price Guard, Cross-Chain retries, the CCTP planner, the Simulator, Explorer/Friendbot/trustlines, Event Sentinel alerts, Agent Payments and x402, testnet vs mainnet, fees and the backend — and for general Stellar/crypto topics I can pull live answers from the GitHub README, Wikipedia and DuckDuckGo with sources shown. Try rephrasing, or tap a suggestion chip.";
 
 export const SUGGESTED_QUESTIONS: string[] = [
   "What is Stellar Sentinel?",
@@ -136,13 +136,13 @@ export const SUGGESTED_QUESTIONS: string[] = [
   "What is the x402 builder?",
 ];
 
-export function answerQuestion(raw: string): string {
+export function findKnowledgeAnswer(raw: string): string | null {
   const q = raw
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!q) return FALLBACK_ANSWER;
+  if (!q) return null;
   if (/^(hi|hello|hey)\b/.test(q)) {
     return "Hello! Ask me anything about Stellar Sentinel — wallets, Price Guard, Cross-Chain retries, the CCTP planner, Agent Payments, or just hover around and I'll explain what things do.";
   }
@@ -164,5 +164,10 @@ export function answerQuestion(raw: string): string {
       best = entry;
     }
   }
-  return best ? best.answer : FALLBACK_ANSWER;
+  return best ? best.answer : null;
+}
+
+
+export function answerQuestion(raw: string): string {
+  return findKnowledgeAnswer(raw) ?? FALLBACK_ANSWER;
 }

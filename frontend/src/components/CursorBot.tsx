@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Send, Volume2, X } from "lucide-react";
-import { SUGGESTED_QUESTIONS, answerQuestion } from "../lib/bot-knowledge";
+import { FALLBACK_ANSWER, SUGGESTED_QUESTIONS, findKnowledgeAnswer } from "../lib/bot-knowledge";
+import { answerFromOnline } from "../lib/bot-online";
 
 /**
  * Sentinel Bot — a parked robot companion (bottom-right, easy to click or
@@ -325,14 +326,38 @@ export default function CursorBot() {
     stopAudio();
   }
 
-  function ask(raw?: string) {
+  async function ask(raw?: string) {
     const q = (raw ?? question).trim();
     if (!q) return;
-    const a = answerQuestion(q);
+    const lower = q.toLowerCase();
+    const wantsLive =
+      /(price|kraken|coinbase|binance|coingecko|oracle)/.test(lower) &&
+      /(now|current|currently|live|today|down|failing|failed|status|reachable)/.test(lower);
+    const local = findKnowledgeAnswer(q);
+    if (local && !wantsLive) {
+      setMessages((prev) =>
+        [...prev, { from: "user" as const, text: q }, { from: "bot" as const, text: local }].slice(-20)
+      );
+      setQuestion("");
+      return;
+    }
+    const PENDING = "Checking online sources…";
     setMessages((prev) =>
-      [...prev, { from: "user" as const, text: q }, { from: "bot" as const, text: a }].slice(-20)
+      [...prev, { from: "user" as const, text: q }, { from: "bot" as const, text: PENDING }].slice(-20)
     );
     setQuestion("");
+    const online = await answerFromOnline(q).catch(() => null);
+    const finalText = online ?? local ?? FALLBACK_ANSWER;
+    setMessages((prev) => {
+      const copy = [...prev];
+      for (let i = copy.length - 1; i >= 0; i--) {
+        if (copy[i]!.from === "bot" && copy[i]!.text === PENDING) {
+          copy[i] = { from: "bot" as const, text: finalText };
+          break;
+        }
+      }
+      return copy;
+    });
   }
 
   function listenLast() {
@@ -377,7 +402,7 @@ export default function CursorBot() {
           </div>
           <div className="chip-row bot-suggest">
             {SUGGESTED_QUESTIONS.map((q) => (
-              <button key={q} type="button" className="chip" onClick={() => ask(q)}>
+              <button key={q} type="button" className="chip" onClick={() => void ask(q)}>
                 {q}
               </button>
             ))}
@@ -386,7 +411,7 @@ export default function CursorBot() {
             className="bot-ask-form"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
-              ask();
+              void ask();
             }}
           >
             <input
@@ -400,9 +425,6 @@ export default function CursorBot() {
               <Send size={14} />
             </button>
           </form>
-          <p className="hint bot-panel-note">
-            I answer from Sentinel's built-in knowledge — no internet, no account. Listen reads aloud.
-          </p>
         </div>
       ) : null}
       {!asked ? (
