@@ -39,7 +39,7 @@ export default function Background() {
         r: Math.random() * 1.4 + 0.4,
         p: Math.random() * Math.PI * 2,
         s: Math.random() * 0.12 + 0.03,
-        c: Math.random() > 0.35 ? "165,243,252" : "255,255,255",
+        c: Math.random() > 0.35 ? "147,197,253" : "255,255,255",
       }));
     };
 
