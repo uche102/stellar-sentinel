@@ -110,6 +110,11 @@ export default function App() {
                 key={n}
                 type="button"
                 className={network === n ? "net-btn active" : "net-btn"}
+                data-tip={
+                  n === "testnet"
+                    ? "Testnet: safe sandbox with free test XLM from Friendbot."
+                    : "Mainnet: real network, real XLM — look carefully before signing anything."
+                }
                 onClick={() => setNetwork(n)}
               >
                 {n === "testnet" ? "Testnet" : "Mainnet"}
@@ -141,6 +146,7 @@ export default function App() {
               key={t.id}
               type="button"
               className={`tab ${tab === t.id ? "active" : ""}`}
+              data-tip={`${t.label} — ${t.blurb}`}
               onClick={() => go(t.id)}
             >
               <Icon size={16} />

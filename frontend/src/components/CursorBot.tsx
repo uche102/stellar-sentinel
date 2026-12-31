@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Sentinel Bot — a tiny robot companion that trails the cursor with a soft
- * lag, tilts into its movement, watches the pointer with its eyes, and
- * talks: click it and it speaks a page-aware tip in a speech bubble.
- * Decorative: hidden on touch devices, parked still for reduced-motion.
+ * Sentinel Bot — a parked robot companion (bottom-right, easy to click or
+ * tap). Its eyes follow the pointer. Two ways it helps:
+ *  - Hover/focus anything interactive and its bubble (silently) explains
+ *    what that thing does.
+ *  - Click/tap it (or press Enter/Space when focused) and it hops and
+ *    speaks a page-aware tip in its recorded voice.
+ * Visible on touch devices too — stationary, so it stays easy to hit.
  */
 
 const PAGE_LINES: Record<string, string[]> = {
@@ -55,6 +58,125 @@ const GENERIC_LINES = [
   "That's all from me for now. Go explore, I'll be right behind you!",
 ];
 
+
+function cleanText(v?: string | null): string {
+  return (v ?? "").replace(/\s+/g, " ").trim();
+}
+
+function trunc(v: string, n = 90): string {
+  return v.length > n ? v.slice(0, n - 1) + "…" : v;
+}
+
+const TAB_TIPS: Record<string, string> = {
+  "Network Pulse": "Network Pulse — live ledgers, fees, and the Price Guard oracle check.",
+  Explorer: "Explorer — look up any account, contract or transaction; wallets connect here too.",
+  "Event Sentinel": "Event Sentinel — Soroban events decoded live, with watchlist alerts.",
+  "Cross-Chain": "Cross-Chain Watchdesk — live status for 8 networks, one universal lookup, and the CCTP planner.",
+  "Agent Payments": "Agent Payments — spot small agent-like payments, watch accounts, and build x402 prices.",
+  Simulator: "Simulator — estimate a transaction's fee first, then sign & send from your wallet.",
+};
+
+/** Describe whatever the user is hovering/focusing, for the bot's bubble. */
+function describeHover(raw: EventTarget | null): string | null {
+  const el = raw as HTMLElement | null;
+  if (!el || typeof el.closest !== "function") return null;
+
+  if (el.closest(".cursor-bot")) {
+    return "That's me — click or tap and I'll talk. Hover anything on the page and I'll explain what it does.";
+  }
+
+  const tab = el.closest(".tab");
+  if (tab) {
+    const name = cleanText(tab.querySelector(".tab-text span")?.textContent) || cleanText(tab.textContent);
+    return TAB_TIPS[name] ?? (name ? `${name} — switch to this page.` : null);
+  }
+
+  const net = el.closest(".net-btn");
+  if (net) {
+    return /mainnet/i.test(net.textContent ?? "")
+      ? "Mainnet — the real network with real XLM. Look carefully before signing anything."
+      : "Testnet — a safe sandbox with free test XLM (Friendbot) for trying things out.";
+  }
+
+  const tipped = el.closest("[data-tip]") as HTMLElement | null;
+  if (tipped) {
+    const tip = cleanText(tipped.dataset.tip);
+    if (tip) return trunc(tip, 140);
+  }
+
+  const field = el.closest("input, select, textarea");
+  if (field) {
+    if (field.tagName === "SELECT") return "Dropdown — choose an option; the values below update instantly.";
+    const labelText = cleanText(field.closest("label")?.querySelector("span")?.textContent);
+    const what =
+      labelText ||
+      cleanText(field.getAttribute("aria-label")) ||
+      cleanText(field.getAttribute("placeholder")) ||
+      "this field";
+    return `You type here: ${trunc(what, 70)}`;
+  }
+
+  const btn = el.closest("button, a.btn, .chip");
+  if (btn) {
+    const label =
+      cleanText(btn.getAttribute("aria-label")) || cleanText(btn.textContent) || "this button";
+    if (/retry/i.test(label))
+      return "Retry — refetch from the public RPCs. If a provider is down, Sentinel falls through to the next endpoint automatically.";
+    if (/look up|search/i.test(label))
+      return "Look up — Sentinel checks this everywhere at once: native + USDC balances across the tracked chains.";
+    if (/refresh/i.test(label)) return "Refresh — pull the latest data from the public APIs right now.";
+    if (/^pause/i.test(label)) return "Pause — stops the 20-second auto-refresh. Manual buttons still work while paused.";
+    if (/^resume/i.test(label)) return "Resume — restarts the live auto-refresh every 20 seconds.";
+    if (/copy|copied/i.test(label)) return "Copy — puts this address or value on your clipboard.";
+    if (/probe/i.test(label)) return "Probe — asks this API what it charges, without paying anything.";
+    if (/watch/i.test(label)) return "Watch — highlights this account in the feed. Saved only in your browser.";
+    if (/connect|wallet/i.test(label))
+      return "Wallet — connect any Stellar wallet (Freighter, Albedo, xBull, Lobstr…). Keys never touch Sentinel.";
+    if (/bell/i.test(btn.className) || /alert/i.test(label))
+      return "Alert — watch this contract; matching events raise an alert and a browser notification.";
+    return `Button: "${trunc(label, 48)}" — click to run it.`;
+  }
+
+  const link = el.closest("a");
+  if (link) {
+    const title = cleanText(link.getAttribute("title"));
+    return title
+      ? `"${trunc(title, 60)}" — opens in a new tab.`
+      : "Link — opens in a new tab (explorer or docs).";
+  }
+
+  const stat = el.closest(".stat");
+  if (stat) {
+    const lbl = cleanText(stat.querySelector(".stat-label")?.textContent);
+    const val = cleanText(stat.querySelector(".stat-value")?.textContent);
+    if (lbl) return `${lbl}${val ? ` — ${val}` : ""}. Live number, straight from public APIs.`;
+  }
+
+  const card = el.closest(".card");
+  if (card) {
+    const h = cleanText(card.querySelector("h2")?.textContent);
+    if (!h) return "Panel — live, read-only data from public APIs.";
+    let hint = "live, read-only data from public APIs.";
+    if (/price guard/i.test(h)) hint = "XLM/USD as the median of 3 sources — DIVERGED or STALE means don't trust a single price.";
+    else if (/payment feed/i.test(h)) hint = "the latest payments from Horizon; tiny ones are flagged as agent candidates.";
+    else if (/watch an agent/i.test(h)) hint = "pin an agent account and its payments highlight in the feed.";
+    else if (/budget/i.test(h)) hint = "price per call × volume against your cap — arithmetic only, nothing is charged.";
+    else if (/x402 requirement/i.test(h)) hint = "builds a draft HTTP 402 price tag for a paid API. Moves no funds.";
+    else if (/probe/i.test(h)) hint = "asks an API what it charges without paying — shows the 402 verdict.";
+    else if (/one lookup/i.test(h)) hint = "type once — Sentinel checks every tracked chain (native + USDC).";
+    else if (/cctp|deposit usdc/i.test(h)) hint = "plans a USDC route into Stellar: burn → attest → mint. Read-only planner.";
+    else if (/corridors/i.test(h)) hint = "the canonical USDC contract on each network, from Circle's registry.";
+    return `"${trunc(h, 60)}" panel — ${hint}`;
+  }
+
+  const titled = el.closest("[title]") as HTMLElement | null;
+  if (titled) {
+    const t = cleanText(titled.getAttribute("title"));
+    if (t) return trunc(t, 110);
+  }
+  return null;
+}
+
 export default function CursorBot() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const pupilL = useRef<SVGCircleElement>(null);
@@ -64,62 +186,44 @@ export default function CursorBot() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [bubble, setBubble] = useState<string | null>(null);
   const [hop, setHop] = useState(false);
+  const [hoverTip, setHoverTip] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
 
+  // Pupils track the pointer (bot itself stays parked — easy to click).
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
-    let x = window.innerWidth - 120;
-    let y = window.innerHeight - 140;
-    let tx = x;
-    let ty = y;
-    let raf = 0;
-
-    const clamp = () => {
-      x = Math.max(44, Math.min(window.innerWidth - 44, x));
-      y = Math.max(90, Math.min(window.innerHeight - 56, y));
-    };
-    const place = (rot: number) => {
-      wrap.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
-    };
-    clamp();
-    place(0);
-    if (reduced || !finePointer) return; // parked in the corner, no following
-
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const onMove = (e: MouseEvent) => {
-      tx = e.clientX + 88;
-      ty = e.clientY + 66;
-    };
-
-    const loop = () => {
-      const px = x;
-      x += (tx - x) * 0.075;
-      y += (ty - y) * 0.075;
-      clamp();
-      const rot = Math.max(-14, Math.min(14, (x - px) * 0.55));
-      place(rot);
-
-      // pupils look toward the actual cursor
-      const cx = tx - 88;
-      const cy = ty - 66;
-      const dx = cx - x;
-      const dy = cy - y;
+      const r = wrap.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
       const len = Math.hypot(dx, dy) || 1;
       const tr = `translate(${((dx / len) * 2.4).toFixed(2)} ${((dy / len) * 2.4).toFixed(2)})`;
       pupilL.current?.setAttribute("transform", tr);
       pupilR.current?.setAttribute("transform", tr);
-
-      raf = requestAnimationFrame(loop);
     };
-
     window.addEventListener("mousemove", onMove, { passive: true });
-    raf = requestAnimationFrame(loop);
+    return () => window.removeEventListener("mousemove", onMove);
+  }, []);
+
+  // Hover/focus explainer: the bubble quietly describes what you're on.
+  useEffect(() => {
+    const update = (text: string | null) =>
+      setHoverTip((prev) => (prev === text ? prev : text));
+    const onOver = (e: Event) => update(describeHover(e.target));
+    const onClear = () => update(null);
+    document.addEventListener("mouseover", onOver, { passive: true });
+    document.addEventListener("focusin", onOver);
+    document.documentElement.addEventListener("mouseleave", onClear);
+    window.addEventListener("scroll", onClear, { passive: true });
+    window.addEventListener("blur", onClear);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseover", onOver);
+      document.removeEventListener("focusin", onOver);
+      document.documentElement.removeEventListener("mouseleave", onClear);
+      window.removeEventListener("scroll", onClear);
+      window.removeEventListener("blur", onClear);
     };
   }, []);
 
@@ -164,6 +268,7 @@ export default function CursorBot() {
 
   function speak(entry: { text: string; clip?: number }) {
     const { text, clip } = entry;
+    setAsked(true);
     setBubble(text);
     setHop(true);
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
@@ -192,8 +297,7 @@ export default function CursorBot() {
       className={`cursor-bot${hop ? " bot-hop" : ""}`}
       role="button"
       tabIndex={0}
-      aria-label="Ask the Sentinel Bot for a tip"
-      title="Click me — I'll talk!"
+      aria-label="Sentinel Bot — click for a spoken tip; hover the page and I'll explain what things do"
       onClick={() => speak(pickLine())}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -206,6 +310,15 @@ export default function CursorBot() {
         <div className="bot-bubble" role="status">
           {bubble}
         </div>
+      ) : hoverTip ? (
+        <div className="bot-bubble" role="status">
+          {hoverTip}
+        </div>
+      ) : null}
+      {!asked ? (
+        <span className="bot-cta" aria-hidden="true">
+          Click me!
+        </span>
       ) : null}
       <svg viewBox="0 0 64 64" className="bot-svg" role="img">
         <defs>

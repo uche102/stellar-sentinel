@@ -430,9 +430,9 @@ a { transition: color 0.15s ease; }
 
 /* ---------- sentinel bot (cursor companion) ---------- */
 .cursor-bot {
-  position: fixed; left: 0; top: 0; width: 64px; height: 64px;
-  margin: -40px 0 0 -32px; z-index: 80; pointer-events: none;
-  will-change: transform;
+  position: fixed; right: 18px; bottom: 36px; width: 78px; height: 78px;
+  z-index: 80; pointer-events: none;
+  transition: transform 0.18s ease;
   filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 14px rgba(59,130,246, 0.28));
 }
 .bot-svg { width: 100%; height: 100%; overflow: visible; animation: botBob 3s ease-in-out infinite alternate; }
@@ -446,7 +446,7 @@ a { transition: color 0.15s ease; }
 .bot-arm-r { transform-box: fill-box; transform-origin: top center; animation: botSwayR 2.6s ease-in-out infinite alternate; }
 @keyframes botSwayL { from { transform: rotate(7deg); } to { transform: rotate(-5deg); } }
 @keyframes botSwayR { from { transform: rotate(-5deg); } to { transform: rotate(7deg); } }
-@media (hover: none), (pointer: coarse) { .cursor-bot { display: none; } }
+@media (hover: none), (pointer: coarse) { .cursor-bot { width: 72px; height: 72px; } }
 @media (prefers-reduced-motion: reduce) {
   .bot-svg, .bot-eyes, .bot-antenna-dot, .bot-heart, .bot-arm-l, .bot-arm-r { animation: none; }
 }
@@ -462,8 +462,7 @@ a { transition: color 0.15s ease; }
   100% { transform: translateY(0) rotate(0deg); }
 }
 .bot-bubble {
-  position: absolute; bottom: 66px; left: 50%;
-  transform: translateX(-50%);
+  position: absolute; bottom: 86px; right: 2px;
   width: max-content; max-width: 238px;
   background: linear-gradient(160deg, rgba(20, 44, 70, 0.92), rgba(9, 20, 36, 0.92));
   -webkit-backdrop-filter: blur(10px);
@@ -476,14 +475,14 @@ a { transition: color 0.15s ease; }
   animation: bubblePop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .bot-bubble::after {
-  content: ""; position: absolute; left: 50%; bottom: -6px;
-  width: 11px; height: 11px; margin-left: -6px;
+  content: ""; position: absolute; right: 30px; bottom: -6px;
+  width: 11px; height: 11px; margin-left: 0;
   background: rgba(9, 20, 36, 0.92);
   border-right: 1px solid rgba(147,197,253, 0.45);
   border-bottom: 1px solid rgba(147,197,253, 0.45);
   transform: rotate(45deg);
 }
-@keyframes bubblePop { from { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.9); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+@keyframes bubblePop { from { opacity: 0; transform: translateY(6px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 /* ---------- corridor planner select ---------- */
 .cc-select {
@@ -511,3 +510,10 @@ a { transition: color 0.15s ease; }
 /* ---------- cross-chain retry ---------- */
 .cc-retry-btn { padding: 6px 12px; font-size: 12.5px; border-radius: 999px; flex-shrink: 0; }
 .spin-icon { animation: spin 0.8s linear infinite; }
+
+.cursor-bot:hover { transform: scale(1.07); }
+.bot-cta {
+  position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%);
+  background: var(--accent); color: #ffffff; font-size: 11px; font-weight: 700;
+  padding: 2px 9px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+}
