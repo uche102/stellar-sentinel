@@ -206,7 +206,7 @@ export default function Overview({ network }: { network: NetworkId }) {
               </table>
             </div>
             <p className="hint">
-              Median of independent public oracles (CoinGecko, Binance, Kraken), refreshed every
+              Median of independent public oracles (CoinGecko, Binance, Kraken, Coinbase), refreshed every
               30s. The guard flags DIVERGED if any source deviates &gt;2% from the median, STALE if
               the newest quote is older than 2 minutes — the guard pattern lending apps rely on
               before trusting a price.

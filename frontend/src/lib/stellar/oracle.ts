@@ -52,6 +52,13 @@ export async function fetchOracleQuotes(): Promise<OracleQuote[]> {
       const d = await fetchJson("https://api.kraken.com/0/public/Ticker?pair=XLMUSD");
       return Number(d?.result?.XLMUSD?.c?.[0]);
     }),
+    quote("Coinbase", async () => {
+      // Kraken's REST API has no reliable CORS allowance for browsers, so
+      // it often fails in-page; Coinbase Exchange serves CORS * and has
+      // carried the guard's third vote since. Failures stay visible.
+      const d = await fetchJson("https://api.exchange.coinbase.com/products/XLM-USD/ticker");
+      return Number(d?.price);
+    }),
   ]);
 }
 

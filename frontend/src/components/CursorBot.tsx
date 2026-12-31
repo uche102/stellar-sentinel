@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Send, Volume2, X } from "lucide-react";
+import { SUGGESTED_QUESTIONS, answerQuestion } from "../lib/bot-knowledge";
 
 /**
  * Sentinel Bot — a parked robot companion (bottom-right, easy to click or
  * tap). Its eyes follow the pointer. Two ways it helps:
  *  - Hover/focus anything interactive and its bubble (silently) explains
  *    what that thing does.
- *  - Click/tap it (or press Enter/Space when focused) and it hops and
- *    speaks a page-aware tip in its recorded voice.
+ *  - Click/tap it and it hops, speaks a page-aware tip in its recorded
+ *    voice, and opens an ask panel: type a question about Sentinel and
+ *    the bot answers from lib/bot-knowledge.ts (offline keyword matching),
+ *    with a Listen button that reads the last answer via browser TTS.
  * Visible on touch devices too — stationary, so it stays easy to hit.
  */
 
@@ -157,7 +161,7 @@ function describeHover(raw: EventTarget | null): string | null {
     const h = cleanText(card.querySelector("h2")?.textContent);
     if (!h) return "Panel — live, read-only data from public APIs.";
     let hint = "live, read-only data from public APIs.";
-    if (/price guard/i.test(h)) hint = "XLM/USD as the median of 3 sources — DIVERGED or STALE means don't trust a single price.";
+    if (/price guard/i.test(h)) hint = "XLM/USD as the median of 4 public sources — DIVERGED or STALE means don't trust a single price.";
     else if (/payment feed/i.test(h)) hint = "the latest payments from Horizon; tiny ones are flagged as agent candidates.";
     else if (/watch an agent/i.test(h)) hint = "pin an agent account and its payments highlight in the feed.";
     else if (/budget/i.test(h)) hint = "price per call × volume against your cap — arithmetic only, nothing is charged.";
@@ -188,6 +192,10 @@ export default function CursorBot() {
   const [hop, setHop] = useState(false);
   const [hoverTip, setHoverTip] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [messages, setMessages] = useState<{ from: "bot" | "user"; text: string }[]>([]);
+  const msgsRef = useRef<HTMLDivElement>(null);
 
   // Pupils track the pointer (bot itself stays parked — easy to click).
   useEffect(() => {
@@ -226,6 +234,11 @@ export default function CursorBot() {
       window.removeEventListener("blur", onClear);
     };
   }, []);
+
+  useEffect(() => {
+    const el = msgsRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, chatOpen]);
 
   useEffect(
     () => () => {
@@ -291,36 +304,119 @@ export default function CursorBot() {
     tts(text);
   }
 
+  function stopAudio() {
+    try {
+      audioRef.current?.pause();
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* no-op */
+    }
+  }
+
+  function openChat() {
+    setChatOpen(true);
+    const entry = pickLine();
+    speak(entry);
+    setMessages((prev) => [...prev, { from: "bot" as const, text: entry.text }].slice(-20));
+  }
+
+  function closeChat() {
+    setChatOpen(false);
+    stopAudio();
+  }
+
+  function ask(raw?: string) {
+    const q = (raw ?? question).trim();
+    if (!q) return;
+    const a = answerQuestion(q);
+    setMessages((prev) =>
+      [...prev, { from: "user" as const, text: q }, { from: "bot" as const, text: a }].slice(-20)
+    );
+    setQuestion("");
+  }
+
+  function listenLast() {
+    const last = [...messages].reverse().find((m) => m.from === "bot");
+    if (last) tts(last.text);
+  }
+
   return (
-    <div
-      ref={wrapRef}
-      className={`cursor-bot${hop ? " bot-hop" : ""}`}
-      role="button"
-      tabIndex={0}
-      aria-label="Sentinel Bot — click for a spoken tip; hover the page and I'll explain what things do"
-      onClick={() => speak(pickLine())}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          speak(pickLine());
-        }
-      }}
-    >
-      {bubble ? (
+    <div ref={wrapRef} className={`cursor-bot${hop ? " bot-hop" : ""}`}>
+      {!chatOpen && bubble ? (
         <div className="bot-bubble" role="status">
           {bubble}
         </div>
-      ) : hoverTip ? (
+      ) : !chatOpen && hoverTip ? (
         <div className="bot-bubble" role="status">
           {hoverTip}
         </div>
       ) : null}
+      {chatOpen ? (
+        <div
+          className="bot-panel"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <div className="bot-panel-head">
+            <span>Ask the Sentinel Bot</span>
+            <span className="ap-actions">
+              <button type="button" className="copy-btn" onClick={listenLast} aria-label="Listen to the last answer">
+                <Volume2 size={13} /> Listen
+              </button>
+              <button type="button" className="copy-btn" onClick={closeChat} aria-label="Close questions">
+                <X size={14} />
+              </button>
+            </span>
+          </div>
+          <div className="bot-messages" ref={msgsRef}>
+            {messages.map((m, i) => (
+              <div key={i} className={`bot-msg ${m.from === "user" ? "bot-msg-user" : "bot-msg-bot"}`}>
+                {m.text}
+              </div>
+            ))}
+          </div>
+          <div className="chip-row bot-suggest">
+            {SUGGESTED_QUESTIONS.map((q) => (
+              <button key={q} type="button" className="chip" onClick={() => ask(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <form
+            className="bot-ask-form"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              ask();
+            }}
+          >
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask about Sentinel…"
+              aria-label="Ask the Sentinel Bot a question"
+              autoComplete="off"
+            />
+            <button type="submit" className="btn btn-primary" aria-label="Send question">
+              <Send size={14} />
+            </button>
+          </form>
+          <p className="hint bot-panel-note">
+            I answer from Sentinel's built-in knowledge — no internet, no account. Listen reads aloud.
+          </p>
+        </div>
+      ) : null}
       {!asked ? (
         <span className="bot-cta" aria-hidden="true">
-          Click me!
+          Ask me!
         </span>
       ) : null}
-      <svg viewBox="0 0 64 64" className="bot-svg" role="img">
+      <button
+        type="button"
+        className="bot-open-btn"
+        aria-label="Ask the Sentinel Bot a question, or hear a spoken tip. Hover the page and the bot explains what things do."
+        onClick={() => (chatOpen ? closeChat() : openChat())}
+      >
+        <svg viewBox="0 0 64 64" className="bot-svg" role="img">
         <defs>
           <linearGradient id="bot-head" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#182b42" />
@@ -360,7 +456,8 @@ export default function CursorBot() {
         <circle cx="19" cy="39" r="2.1" fill="#7aa7d9" opacity="0.55" />
         <circle cx="45" cy="39" r="2.1" fill="#7aa7d9" opacity="0.55" />
         <path d="M27 40.5q5 4 10 0" fill="none" stroke="#9ec3ee" strokeWidth="2" strokeLinecap="round" />
-      </svg>
+        </svg>
+      </button>
     </div>
   );
 }

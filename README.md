@@ -20,7 +20,7 @@ Stellar Sentinel has two parts:
 Latest ledger, average close time, ≈tx/s, success rate, protocol version and base fee from
 Horizon, plus a transactions-per-ledger bar chart and RPC health. Auto-refreshes every 8s.
 Testnet/mainnet toggle in the header. Includes a **Price Guard**: XLM/USD as the median of
-CoinGecko/Binance/Kraken, flagged DIVERGED if any source deviates >2% from the median or
+CoinGecko/Binance/Kraken/Coinbase, flagged DIVERGED if any source deviates >2% from the median or
 STALE after 2 minutes — the oracle-guard pattern lending apps rely on before trusting a price.
 
 ### 2. Account & Contract Explorer
