@@ -658,8 +658,10 @@ export default function CrossChain({ network }: { network: NetworkId }) {
       </Card>
 
       <p className="hint" style={{ margin: 0 }}>
-        Data via keyless public RPCs (PublicNode, Coinbase Base RPC, Arbitrum/Polygon/Optimism
-        public nodes, Solana mainnet-beta, mempool.space, Horizon). Figures can lag explorers
+        Data via keyless public RPCs (PublicNode, Coinbase Base RPC, Arbitrum/Optimism public
+        nodes, Polygon via PublicNode Bor with dRPC fallback, Solana via PublicNode with
+        official Solana fallbacks, mempool.space, Horizon) — failed cards rotate to the
+        next endpoint automatically. Figures can lag explorers
         by a block or two. Tip: compare Ethereum gas in gwei above against a Stellar ledger —
         that fee gap is the product story.
       </p>

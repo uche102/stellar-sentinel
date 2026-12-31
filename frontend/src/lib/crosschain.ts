@@ -13,6 +13,8 @@ export interface EvmChain {
   name: string;
   symbol: string;
   rpcUrl: string;
+  /** Extra keyless endpoints, tried in order when rpcUrl fails. */
+  rpcFallbacks?: string[];
   explorerUrl: string;
   /** Circle-issued native USDC ERC-20 address (Circle docs). */
   usdcAddress: string;
@@ -51,7 +53,8 @@ export const EVM_CHAINS: EvmChain[] = [
     id: "polygon",
     name: "Polygon PoS",
     symbol: "POL",
-    rpcUrl: "https://polygon-rpc.com",
+    rpcUrl: "https://polygon-bor-rpc.publicnode.com",
+    rpcFallbacks: ["https://polygon.drpc.org"],
     explorerUrl: "https://polygonscan.com",
     usdcAddress: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
     rail: "CCTP native USDC",
@@ -67,7 +70,12 @@ export const EVM_CHAINS: EvmChain[] = [
   },
 ];
 
-export const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+export const SOLANA_RPCS = [
+  "https://solana-rpc.publicnode.com",
+  "https://api.mainnet.solana.com",
+  "https://api.mainnet-beta.solana.com",
+];
+export const SOLANA_RPC = SOLANA_RPCS[0]!;
 export const SOLANA_EXPLORER = "https://solscan.io";
 export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const BTC_API = "https://mempool.space/api";
@@ -94,6 +102,36 @@ async function rpc<T>(url: string, method: string, params: unknown[]): Promise<T
   });
   if (data.error) throw new Error(data.error.message ?? `${method} failed`);
   return data.result as T;
+}
+
+function chainEndpoints(chain: EvmChain): string[] {
+  return [chain.rpcUrl, ...(chain.rpcFallbacks ?? [])];
+}
+
+/** JSON-RPC against a chain, falling through its endpoints in order. */
+async function rpcChain<T>(chain: EvmChain, method: string, params: unknown[]): Promise<T> {
+  let lastError: unknown = null;
+  for (const url of chainEndpoints(chain)) {
+    try {
+      return await rpc<T>(url, method, params);
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError ?? new Error(`${chain.name} RPC unreachable`);
+}
+
+/** Solana JSON-RPC with per-endpoint fallback (public endpoints throttle by IP). */
+async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
+  let lastError: unknown = null;
+  for (const url of SOLANA_RPCS) {
+    try {
+      return await rpc<T>(url, method, params);
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError ?? new Error("Solana RPC unreachable");
 }
 
 /** Format a BigInt amount with the given decimals, trimmed, max 6dp shown. */
@@ -127,22 +165,30 @@ export interface ChainStatus {
 
 async function evmStatus(chain: EvmChain): Promise<ChainStatus> {
   const t0 = performance.now();
-  const [blockHex, gasHex] = await Promise.all([
-    rpc<string>(chain.rpcUrl, "eth_blockNumber", []),
-    rpc<string>(chain.rpcUrl, "eth_gasPrice", []),
-  ]);
-  return {
-    id: chain.id,
-    name: chain.name,
-    symbol: chain.symbol,
-    kind: "evm",
-    height: parseInt(blockHex, 16),
-    heightLabel: "block",
-    detail: `${formatUnits(BigInt(gasHex), 9)} gwei gas`,
-    latencyMs: Math.round(performance.now() - t0),
-    explorerUrl: chain.explorerUrl,
-    ok: true,
-  };
+  let lastError: unknown = null;
+  for (const url of chainEndpoints(chain)) {
+    try {
+      const [blockHex, gasHex] = await Promise.all([
+        rpc<string>(url, "eth_blockNumber", []),
+        rpc<string>(url, "eth_gasPrice", []),
+      ]);
+      return {
+        id: chain.id,
+        name: chain.name,
+        symbol: chain.symbol,
+        kind: "evm",
+        height: parseInt(blockHex, 16),
+        heightLabel: "block",
+        detail: `${formatUnits(BigInt(gasHex), 9)} gwei gas`,
+        latencyMs: Math.round(performance.now() - t0),
+        explorerUrl: chain.explorerUrl,
+        ok: true,
+      };
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError ?? new Error(`${chain.name} RPC unreachable`);
 }
 
 async function stellarStatus(network: NetworkId): Promise<ChainStatus> {
@@ -165,7 +211,7 @@ async function stellarStatus(network: NetworkId): Promise<ChainStatus> {
 
 async function solanaStatus(): Promise<ChainStatus> {
   const t0 = performance.now();
-  const slot = await rpc<number>(SOLANA_RPC, "getSlot", []);
+  const slot = await solanaRpc<number>("getSlot", []);
   return {
     id: "solana",
     name: "Solana",
@@ -328,8 +374,8 @@ export async function lookupEvmAddress(address: string): Promise<EvmBalanceRow[]
   return Promise.all(
     EVM_CHAINS.map(async (chain) => {
       const [native, usdc] = await Promise.all([
-        rpc<string>(chain.rpcUrl, "eth_getBalance", [address, "latest"]).catch(() => null),
-        rpc<string>(chain.rpcUrl, "eth_call", [
+        rpcChain<string>(chain, "eth_getBalance", [address, "latest"]).catch(() => null),
+        rpcChain<string>(chain, "eth_call", [
           { to: chain.usdcAddress, data: `0x70a08231${padded}` },
           "latest",
         ]).catch(() => null),
@@ -356,9 +402,9 @@ export interface EvmTxHit {
 export async function lookupEvmTx(hash: string): Promise<EvmTxHit[]> {
   const settled = await Promise.allSettled(
     EVM_CHAINS.map(async (chain) => {
-      const tx: any = await rpc(chain.rpcUrl, "eth_getTransactionByHash", [hash]);
+      const tx: any = await rpcChain(chain, "eth_getTransactionByHash", [hash]);
       if (!tx) return null;
-      const receipt: any = await rpc(chain.rpcUrl, "eth_getTransactionReceipt", [hash]).catch(() => null);
+      const receipt: any = await rpcChain(chain, "eth_getTransactionReceipt", [hash]).catch(() => null);
       const status = !receipt ? "pending" : receipt.status === "0x1" ? "success" : "failed";
       return {
         chain,
@@ -375,7 +421,7 @@ export async function lookupEvmTx(hash: string): Promise<EvmTxHit[]> {
 }
 
 export async function lookupSolanaBalance(address: string): Promise<string> {
-  const res: any = await rpc(SOLANA_RPC, "getBalance", [address]);
+  const res: any = await solanaRpc("getBalance", [address]);
   return formatUnits(BigInt(Math.trunc(res.value)), 9);
 }
 
