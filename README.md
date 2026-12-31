@@ -19,7 +19,9 @@ Stellar Sentinel has two parts:
 ### 1. Network Pulse (live network overview)
 Latest ledger, average close time, ≈tx/s, success rate, protocol version and base fee from
 Horizon, plus a transactions-per-ledger bar chart and RPC health. Auto-refreshes every 8s.
-Testnet/mainnet toggle in the header.
+Testnet/mainnet toggle in the header. Includes a **Price Guard**: XLM/USD as the median of
+CoinGecko/Binance/Kraken, flagged DIVERGED if any source deviates >2% from the median or
+STALE after 2 minutes — the oracle-guard pattern lending apps rely on before trusting a price.
 
 ### 2. Account & Contract Explorer
 Look up any of:
@@ -64,6 +66,9 @@ keyless public RPCs:
   via `eth_call balanceOf` from each chain's Circle-issued native USDC contract, SOL and BTC
   balances, Stellar XLM/USDC trustline balance, or a tx's status/from/to/value/gas across the
   tracked EVM chains.
+- **CCTP deposit corridor planner** — pick a source chain, amount and Stellar destination,
+  and get the burn→attest→mint route with copyable contract/asset addresses (read-only planner;
+  execution in your wallet / Circle App Kit).
 - **USDC corridors table** — the canonical Circle-issued USDC contract/mint per network
   (Ethereum, Base, Arbitrum, Polygon, OP, Solana, Stellar) with copy buttons, linking the
   CCTP burn/mint rails Sentinel users actually move dollars along.
@@ -133,6 +138,7 @@ The repo ships a [`render.yaml`](render.yaml) Blueprint (Background Worker).
 frontend/src/
   lib/stellar/config.ts    networks (testnet/mainnet), RPC client cache, stroop helpers
   lib/stellar/api.ts       Horizon + Soroban RPC calls (ledgers, accounts, events, txs)
+  lib/stellar/oracle.ts    multi-oracle XLM/USD median price guard
   lib/stellar/decode.ts    ScVal decoding + SEP-41 event classification
   lib/stellar/simulate.ts  unsigned tx building + simulate/prepare
   lib/crosschain.ts        public-RPC status + universal multi-chain/USDC lookup

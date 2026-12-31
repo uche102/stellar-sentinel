@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, ExternalLink, Pause, Play, Search } from "lucide-react";
+import { ArrowLeftRight, ExternalLink, Pause, Play, Route, Search } from "lucide-react";
 import { NETWORKS, shortId, type NetworkId } from "../lib/stellar/config";
 import {
   BTC_EXPLORER,
@@ -43,6 +43,9 @@ export default function CrossChain({ network }: { network: NetworkId }) {
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [sourceId, setSourceId] = useState("ethereum");
+  const [amount, setAmount] = useState("100");
+  const [dest, setDest] = useState("");
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -65,6 +68,14 @@ export default function CrossChain({ network }: { network: NetworkId }) {
   }, [network, paused]);
 
   const detected = detectLookupKind(query);
+  const sourceChain = EVM_CHAINS.find((c) => c.id === sourceId);
+  const isSolanaSource = sourceId === "solana";
+  const sourceAsset = isSolanaSource ? SOLANA_USDC_MINT : (sourceChain?.usdcAddress ?? "");
+  const sourceName = isSolanaSource ? "Solana" : (sourceChain?.name ?? "Ethereum");
+  const amountNum = Number(amount);
+  const amountValid = Number.isFinite(amountNum) && amountNum > 0;
+  const destTrimmed = dest.trim();
+  const destValid = /^G[A-Z2-7]{55}$/.test(destTrimmed);
 
   async function runLookup(raw: string) {
     const q = raw.trim();
@@ -387,6 +398,108 @@ export default function CrossChain({ network }: { network: NetworkId }) {
             </div>
           </dl>
         ) : null}
+      </Card>
+
+
+      {/* ---------- CCTP deposit corridor planner ---------- */}
+      <Card>
+        <div className="card-head">
+          <h2>
+            <Route size={16} /> Deposit USDC from any chain — CCTP corridor planner
+          </h2>
+          <Badge tone="warn">PLANNER · READ-ONLY</Badge>
+        </div>
+        <p className="hint" style={{ marginTop: 0 }}>
+          Plan a Circle CCTP route that lands native USDC on Stellar: burn on the source chain,
+          relay the attestation, mint <span className="inline-code">USDC:G…</span> on Stellar.
+          Sentinel builds the route with every address spelled out — execution happens in your
+          wallet / Circle App Kit, never with funds or keys here.
+        </p>
+        <div className="watch-row" style={{ marginTop: 12 }}>
+          <select
+            className="cc-select"
+            value={sourceId}
+            onChange={(e) => setSourceId(e.target.value)}
+            aria-label="Source chain"
+          >
+            {EVM_CHAINS.map((c) => (
+              <option key={c.id} value={c.id}>
+                From {c.name}
+              </option>
+            ))}
+            <option value="solana">From Solana</option>
+          </select>
+          <input
+            className="filter-input mono threshold-input"
+            inputMode="decimal"
+            placeholder="Amount (USDC)"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-label="Amount in USDC"
+          />
+          <input
+            className="filter-input mono"
+            style={{ flex: 2 }}
+            placeholder="Destination Stellar account (G…)"
+            value={dest}
+            onChange={(e) => setDest(e.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="Destination Stellar account"
+          />
+        </div>
+        <dl className="kv" style={{ marginTop: 14 }}>
+          <div>
+            <dt>1 · Burn on {sourceName}</dt>
+            <dd className="mono-sm">
+              {amountValid ? `${amountNum.toLocaleString("en-US")} USDC` : "—"} ·{" "}
+              {shortId(sourceAsset, 10, 8)} <CopyButton text={sourceAsset} label="" />
+            </dd>
+          </div>
+          <div>
+            <dt>2 · Relay CCTP attestation</dt>
+            <dd className="mono-sm">Circle Iris — burn → mint, same native USDC</dd>
+          </div>
+          <div>
+            <dt>3 · Mint on Stellar to</dt>
+            <dd className="mono-sm">
+              {destValid ? `${shortId(destTrimmed, 10, 8)} ` : "your G… account (needs a USDC trustline)"}
+              {destValid ? <CopyButton text={destTrimmed} label="" /> : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Destination asset</dt>
+            <dd className="mono-sm">
+              USDC:{shortId(STELLAR_USDC_ISSUER, 6, 4)}{" "}
+              <CopyButton text={`USDC:${STELLAR_USDC_ISSUER}`} label="" />
+            </dd>
+          </div>
+        </dl>
+        {destTrimmed && !destValid ? (
+          <p className="field-error" style={{ marginTop: 8 }}>
+            That destination doesn&apos;t look like a Stellar G… account yet.
+          </p>
+        ) : null}
+        <p className="hint">
+          Route it with{" "}
+          <a href="https://developers.circle.com/cctp" target="_blank" rel="noreferrer">
+            Circle CCTP docs / App Kit <ExternalLink size={12} className="inline-icon" />
+          </a>{" "}
+          · contracts per the{" "}
+          <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" target="_blank" rel="noreferrer">
+            USDC registry <ExternalLink size={12} className="inline-icon" />
+          </a>{" "}
+          · asset page on{" "}
+          <a
+            href={`https://stellar.expert/explorer/public/asset/USDC-${STELLAR_USDC_ISSUER}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Stellar Expert <ExternalLink size={12} className="inline-icon" />
+          </a>
+          . Minted amount on Stellar equals amount burned (native USDC on both sides); costs are
+          source-chain gas + attestation.
+        </p>
       </Card>
 
       {/* ---------- USDC corridors ---------- */}

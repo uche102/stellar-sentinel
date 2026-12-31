@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Clock3, Cpu, Layers, RefreshCw } from "lucide-react";
+import { Activity, Clock3, Cpu, Layers, RefreshCw, ShieldCheck } from "lucide-react";
 import { fetchRecentLedgers, fetchRpcHealth, type HorizonLedger } from "../lib/stellar/api";
 import { NETWORKS, stroopsToXlm, type NetworkId } from "../lib/stellar/config";
 import { Badge, Card, ErrorBox, Spinner, Stat, fmtNum, timeAgo } from "../components/ui";
+import { evaluateGuard, fetchOracleQuotes, type OracleQuote } from "../lib/stellar/oracle";
 
 const REFRESH_MS = 8000;
+
+function fmtUsd(n: number): string {
+  return "$" + n.toFixed(n < 1 ? 6 : 4);
+}
 
 import PreviewVideo from "../components/PreviewVideo";
 
@@ -15,6 +20,7 @@ export default function Overview({ network }: { network: NetworkId }) {
   const [health, setHealth] = useState<{ status: string; passphrase?: string; protocol?: string } | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [quotes, setQuotes] = useState<OracleQuote[]>([]);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -54,6 +60,26 @@ export default function Overview({ network }: { network: NetworkId }) {
       clearInterval(tick);
     };
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    const loadQ = async () => {
+      try {
+        const q = await fetchOracleQuotes();
+        if (alive) setQuotes(q);
+      } catch {
+        /* per-source failures are shown in the guard card */
+      }
+    };
+    void loadQ();
+    const id = setInterval(() => void loadQ(), 30000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  const guard = useMemo(() => evaluateGuard(quotes, now), [quotes, now]);
 
   const stats = useMemo(() => {
     if (!ledgers.length) return null;
@@ -137,6 +163,69 @@ export default function Overview({ network }: { network: NetworkId }) {
           sub={stats ? `${fmtNum(stats.totalTx)} txs · ${fmtNum(stats.totalOps)} ops in window` : undefined}
         />
       </div>
+
+      <Card>
+        <div className="card-head">
+          <h2><ShieldCheck size={16} /> Price Guard — XLM/USD oracle median</h2>
+          {guard.status === "ok" ? (
+            <Badge tone="ok">GUARDED</Badge>
+          ) : guard.status === "diverged" ? (
+            <Badge tone="warn">DIVERGED — REFUSE</Badge>
+          ) : guard.status === "stale" ? (
+            <Badge tone="warn">STALE</Badge>
+          ) : (
+            <Badge tone="danger">UNAVAILABLE</Badge>
+          )}
+        </div>
+        {guard.median !== null ? (
+          <>
+            <div className="mono" style={{ fontSize: 24, fontWeight: 800 }}>
+              {fmtUsd(guard.median)}{" "}
+              <span className="muted" style={{ fontSize: 13 }}>
+                median · max deviation {guard.maxDeviationPct?.toFixed(2)}%
+              </span>
+            </div>
+            <div className="table-wrap" style={{ marginTop: 10 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Oracle</th>
+                    <th>XLM/USD</th>
+                    <th>vs median</th>
+                    <th>Age</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guard.quotes.map((q) => (
+                    <tr key={q.source}>
+                      <td>{q.source}</td>
+                      <td className="mono-sm">{q.price !== null ? fmtUsd(q.price) : "—"}</td>
+                      <td className="mono-sm">
+                        {q.price !== null && guard.median
+                          ? `${(((q.price - guard.median) / guard.median) * 100).toFixed(2)}%`
+                          : "—"}
+                      </td>
+                      <td className="muted mono-sm">
+                        {q.ok ? `${Math.max(0, Math.round((now - q.fetchedAt) / 1000))}s` : "failed"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="hint">
+              Median of independent public oracles (CoinGecko, Binance, Kraken), refreshed every
+              30s. The guard flags DIVERGED if any source deviates &gt;2% from the median, STALE if
+              the newest quote is older than 2 minutes — the guard pattern lending apps rely on
+              before trusting a price.
+            </p>
+          </>
+        ) : (
+          <p className="hint" style={{ marginTop: 0 }}>
+            Oracle sources unreachable right now — retrying every 30s. Sentinel never invents a price.
+          </p>
+        )}
+      </Card>
 
       <div className="two-col">
         <Card>
