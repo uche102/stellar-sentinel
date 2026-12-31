@@ -60,7 +60,9 @@ Sentinel's read-only monitoring to the corridors assets actually travel through,
 keyless public RPCs:
 - **Live chain status** — head block/slot + RPC latency (and live gas price on EVM chains)
   for Stellar, Ethereum, Base, Arbitrum, Polygon, OP Mainnet, Solana and Bitcoin, refreshed
-  every 20s, each card failed-soft if a public node drops.
+  every 20s, each card failed-soft if a public node drops. Failed cards get a
+  working **Retry** button (plus **Retry failed** for all down chains) that refetches just
+  that chain — even while auto-refresh is paused — and shows the real error.
 - **One universal lookup** — paste a `0x` address, EVM tx hash, `G…` Stellar account, Solana
   pubkey or BTC address and get detected balances in one view: native + **USDC** balances read
   via `eth_call balanceOf` from each chain's Circle-issued native USDC contract, SOL and BTC

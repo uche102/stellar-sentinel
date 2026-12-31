@@ -507,3 +507,7 @@ a { transition: color 0.15s ease; }
 .ap-row-watched { background: var(--panel-2); border-radius: 8px; }
 .ap-json { max-height: 340px; overflow-y: auto; }
 .ap-note { margin-top: 10px; }
+
+/* ---------- cross-chain retry ---------- */
+.cc-retry-btn { padding: 6px 12px; font-size: 12.5px; border-radius: 999px; flex-shrink: 0; }
+.spin-icon { animation: spin 0.8s linear infinite; }

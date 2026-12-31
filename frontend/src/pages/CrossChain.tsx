@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, ExternalLink, Pause, Play, Route, Search } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeftRight, ExternalLink, Pause, Play, RefreshCw, Route, Search } from "lucide-react";
 import { NETWORKS, shortId, type NetworkId } from "../lib/stellar/config";
 import {
   BTC_EXPLORER,
@@ -9,6 +9,7 @@ import {
   STELLAR_USDC_ISSUER,
   detectLookupKind,
   fetchAllChainStatuses,
+  fetchChainStatus,
   lookupBitcoinBalance,
   lookupEvmAddress,
   lookupEvmTx,
@@ -47,24 +48,59 @@ export default function CrossChain({ network }: { network: NetworkId }) {
   const [dest, setDest] = useState("");
   const timer = useRef<number | null>(null);
 
+  const [retrying, setRetrying] = useState<string[]>([]);
+  const [retryCounts, setRetryCounts] = useState<Record<string, number>>({});
+  const mountedRef = useRef(true);
+  const networkRef = useRef(network);
+  networkRef.current = network;
+  const loadSeq = useRef(0);
+
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      if (!alive || paused) return;
-      try {
-        const s = await fetchAllChainStatuses(network);
-        if (alive) setStatuses(s);
-      } catch {
-        /* individual chain failures are reported per-card */
-      }
-    };
-    void load();
-    if (!paused) timer.current = window.setInterval(load, 20000);
+    mountedRef.current = true;
     return () => {
-      alive = false;
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Fresh status set whenever the Stellar network toggle changes.
+  useEffect(() => {
+    setStatuses(null);
+    setRetryCounts({});
+    setRetrying([]);
+  }, [network]);
+
+  const loadStatuses = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    try {
+      const s = await fetchAllChainStatuses(network);
+      if (mountedRef.current && seq === loadSeq.current) setStatuses(s);
+    } catch {
+      /* individual chain failures are reported per-card */
+    }
+  }, [network]);
+
+  useEffect(() => {
+    void loadStatuses();
+    if (!paused) timer.current = window.setInterval(() => void loadStatuses(), 20000);
+    return () => {
       if (timer.current) window.clearInterval(timer.current);
     };
-  }, [network, paused]);
+  }, [loadStatuses, paused]);
+
+  /** Refetch a single chain (its card's Retry button). Works while paused. */
+  const retryChain = useCallback(async (id: string) => {
+    const startedOn = networkRef.current;
+    setRetrying((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setRetryCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    try {
+      const fresh = await fetchChainStatus(id, startedOn);
+      if (mountedRef.current && networkRef.current === startedOn) {
+        setStatuses((prev) => (prev ? prev.map((x) => (x.id === id ? fresh : x)) : prev));
+      }
+    } finally {
+      setRetrying((prev) => prev.filter((x) => x !== id));
+    }
+  }, []);
 
   const detected = detectLookupKind(query);
   const sourceChain = EVM_CHAINS.find((c) => c.id === sourceId);
@@ -75,6 +111,11 @@ export default function CrossChain({ network }: { network: NetworkId }) {
   const amountValid = Number.isFinite(amountNum) && amountNum > 0;
   const destTrimmed = dest.trim();
   const destValid = /^G[A-Z2-7]{55}$/.test(destTrimmed);
+  const failedChains = (statuses ?? []).filter((x) => !x.ok);
+
+  async function retryFailed() {
+    await Promise.all(failedChains.map((x) => retryChain(x.id)));
+  }
 
   async function runLookup(raw: string) {
     const q = raw.trim();
@@ -125,6 +166,17 @@ export default function CrossChain({ network }: { network: NetworkId }) {
           </p>
         </div>
         <div className="head-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={retrying.length > 0}
+            onClick={() => {
+              setRetryCounts({});
+              void loadStatuses();
+            }}
+          >
+            <RefreshCw size={15} /> Refresh all
+          </button>
           <button type="button" className="btn" onClick={() => setPaused((p) => !p)}>
             {paused ? <Play size={15} /> : <Pause size={15} />} {paused ? "Resume" : "Pause"}
           </button>
@@ -141,6 +193,17 @@ export default function CrossChain({ network }: { network: NetworkId }) {
             ? `${statuses.filter((s) => s.ok).length}/${statuses.length} networks responding · refresh 20s`
             : "connecting to public RPCs…"}
         </span>
+        {failedChains.length > 0 ? (
+          <button
+            type="button"
+            className="btn btn-primary cc-retry-btn"
+            disabled={retrying.length > 0}
+            onClick={() => void retryFailed()}
+          >
+            <RefreshCw size={13} className={retrying.length > 0 ? "spin-icon" : ""} />
+            {retrying.length > 0 ? "Retrying…" : `Retry failed (${failedChains.length})`}
+          </button>
+        ) : null}
       </div>
 
       {/* ---------- live status grid ---------- */}
@@ -155,7 +218,21 @@ export default function CrossChain({ network }: { network: NetworkId }) {
                   {s.name}
                   <span className="muted mono-sm">{s.symbol}</span>
                 </span>
-                {s.ok ? <Badge tone="ok">LIVE</Badge> : <Badge tone="warn">RETRY</Badge>}
+                {s.ok ? (
+                  <Badge tone="ok">LIVE</Badge>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary cc-retry-btn"
+                    disabled={retrying.includes(s.id)}
+                    onClick={() => void retryChain(s.id)}
+                    aria-label={`Retry ${s.name}`}
+                    title="Refetch this chain only"
+                  >
+                    <RefreshCw size={13} className={retrying.includes(s.id) ? "spin-icon" : ""} />
+                    {retrying.includes(s.id) ? "Retrying…" : "Retry"}
+                  </button>
+                )}
               </div>
               <div className="cc-height mono">
                 {s.height !== null ? fmtNum(s.height) : "—"}
@@ -165,6 +242,10 @@ export default function CrossChain({ network }: { network: NetworkId }) {
                 <span>{s.detail}</span>
                 <span>
                   {s.latencyMs !== null ? `${s.latencyMs} ms RPC` : "no response yet"}
+                  {!s.ok && retryCounts[s.id]
+                    ? ` · tried ${retryCounts[s.id]}×`
+                    : ""}
+                  {!s.ok && paused ? " · auto-refresh paused — Retry still works" : ""}
                   {s.explorerUrl ? (
                     <a
                       className="cc-explorer"
@@ -239,6 +320,19 @@ export default function CrossChain({ network }: { network: NetworkId }) {
           <div className="error-box" style={{ marginTop: 16 }}>
             <strong>Lookup failed.</strong>
             <span>{error}</span>
+            {query.trim() ? (
+              <div style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={looking}
+                  onClick={() => void runLookup(query)}
+                >
+                  <RefreshCw size={14} className={looking ? "spin-icon" : ""} />
+                  {looking ? "Retrying…" : "Retry lookup"}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

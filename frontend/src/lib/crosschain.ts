@@ -78,7 +78,7 @@ async function fetchJson(url: string, init?: RequestInit, timeoutMs = 12000): Pr
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...init, signal: ctl.signal });
+    const res = await fetch(url, { cache: "no-store", ...init, signal: ctl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
     return await res.json();
   } finally {
@@ -186,7 +186,7 @@ async function bitcoinStatus(): Promise<ChainStatus> {
   const timer = setTimeout(() => ctl.abort(), 12000);
   let height: number;
   try {
-    const res = await fetch(`${BTC_API}/v1/blocks/tip/height`, { signal: ctl.signal });
+    const res = await fetch(`${BTC_API}/v1/blocks/tip/height`, { signal: ctl.signal, cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     height = parseInt((await res.text()).trim(), 10);
   } finally {
@@ -206,35 +206,82 @@ async function bitcoinStatus(): Promise<ChainStatus> {
   };
 }
 
-export async function fetchAllChainStatuses(network: NetworkId): Promise<ChainStatus[]> {
-  const jobs: [string, string, string, string, Promise<ChainStatus>][] = [
-    ["stellar", "Stellar", "XLM", network, stellarStatus(network)],
+interface ChainJobMeta {
+  id: string;
+  name: string;
+  symbol: string;
+  kind: ChainStatus["kind"];
+  explorerUrl: string;
+  run: () => Promise<ChainStatus>;
+}
+
+function chainJobs(network: NetworkId): ChainJobMeta[] {
+  return [
+    {
+      id: "stellar",
+      name: `Stellar (${network})`,
+      symbol: "XLM",
+      kind: "stellar",
+      explorerUrl: NETWORKS[network].explorerUrl,
+      run: () => stellarStatus(network),
+    },
     ...EVM_CHAINS.map(
-      (c) => [c.id, c.name, c.symbol, "evm", evmStatus(c)] as [string, string, string, string, Promise<ChainStatus>]
+      (c): ChainJobMeta => ({
+        id: c.id,
+        name: c.name,
+        symbol: c.symbol,
+        kind: "evm",
+        explorerUrl: c.explorerUrl,
+        run: () => evmStatus(c),
+      })
     ),
-    ["solana", "Solana", "SOL", "solana", solanaStatus()] as [string, string, string, string, Promise<ChainStatus>],
-    ["bitcoin", "Bitcoin", "BTC", "bitcoin", bitcoinStatus()] as [string, string, string, string, Promise<ChainStatus>],
+    {
+      id: "solana",
+      name: "Solana",
+      symbol: "SOL",
+      kind: "solana",
+      explorerUrl: SOLANA_EXPLORER,
+      run: () => solanaStatus(),
+    },
+    {
+      id: "bitcoin",
+      name: "Bitcoin",
+      symbol: "BTC",
+      kind: "bitcoin",
+      explorerUrl: BTC_EXPLORER,
+      run: () => bitcoinStatus(),
+    },
   ];
-  return Promise.all(
-    jobs.map(async ([id, name, symbol, kind, p]) => {
-      try {
-        return await p;
-      } catch {
-        return {
-          id,
-          name,
-          symbol,
-          kind: kind as ChainStatus["kind"],
-          height: null,
-          heightLabel: "block",
-          detail: "unreachable — retrying",
-          latencyMs: null,
-          explorerUrl: "",
-          ok: false,
-        } satisfies ChainStatus;
-      }
-    })
-  );
+}
+
+function failedStatus(meta: ChainJobMeta, e: unknown): ChainStatus {
+  return {
+    id: meta.id,
+    name: meta.name,
+    symbol: meta.symbol,
+    kind: meta.kind,
+    height: null,
+    heightLabel: meta.kind === "stellar" ? "ledger" : meta.kind === "solana" ? "slot" : "block",
+    detail: e instanceof Error && e.message ? e.message : "unreachable",
+    latencyMs: null,
+    explorerUrl: meta.explorerUrl,
+    ok: false,
+  };
+}
+
+/** Fetch one chain's status — the unit behind each card's Retry button. */
+export async function fetchChainStatus(id: string, network: NetworkId): Promise<ChainStatus> {
+  const meta = chainJobs(network).find((j) => j.id === id);
+  if (!meta) throw new Error(`Unknown chain: ${id}`);
+  try {
+    return await meta.run();
+  } catch (e) {
+    return failedStatus(meta, e);
+  }
+}
+
+export async function fetchAllChainStatuses(network: NetworkId): Promise<ChainStatus[]> {
+  return Promise.all(chainJobs(network).map((m) => fetchChainStatus(m.id, network)));
 }
 
 /* ---------------- universal lookup ---------------- */
