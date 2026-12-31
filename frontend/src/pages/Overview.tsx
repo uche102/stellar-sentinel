@@ -11,7 +11,6 @@ function fmtUsd(n: number): string {
   return "$" + n.toFixed(n < 1 ? 6 : 4);
 }
 
-import PreviewVideo from "../components/PreviewVideo";
 
 export default function Overview({ network }: { network: NetworkId }) {
   const [ledgers, setLedgers] = useState<HorizonLedger[]>([]);
@@ -112,13 +111,6 @@ export default function Overview({ network }: { network: NetworkId }) {
 
   return (
     <div className="page">
-      <PreviewVideo
-        src="/previews/overview.mp4"
-        poster="/previews/overview.jpg"
-        title="8s preview · Network Pulse"
-        caption="Animated preview — the dashboard below is live data, not a recording."
-        reopenLabel="Watch the Network Pulse preview (8s)"
-      />
       <div className="page-head">
         <div>
           <h1>Network Pulse</h1>

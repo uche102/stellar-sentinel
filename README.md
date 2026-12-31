@@ -76,6 +76,21 @@ keyless public RPCs:
 Read-only throughout: Sentinel never bridges, swaps, signs for other chains, or holds keys.
 (EVM/BTC/SOL panels read mainnet; the Stellar row follows the Testnet/Mainnet toggle.)
 
+### 5. Agent Payments (x402 / MPP machine payments)
+Machine-to-machine billing on Stellar, read-only throughout:
+- **Live payment feed** — the latest classic payments from Horizon, with small payments
+  (at/under a threshold you set) flagged as *agent candidates* — the size pattern of
+  x402/MPP-style API billing. Filter by asset (XLM/USDC/EURC/other) or candidates only.
+- **Agent watchlist** — pin agent/service accounts (localStorage only); their payments
+  highlight in the feed with a WATCHED badge.
+- **Budget planner** — price-per-call × calls/day against a 30-day cap, with an
+  affordable-calls estimate and WITHIN/OVER BUDGET verdict.
+- **x402 requirement builder** — resource URL, price, currency (USDC/EURC/XLM), asset
+  contract and pay-to account in, a draft HTTP 402 (`x402Version: 1`, exact scheme on
+  Stellar) JSON body out.
+- **Endpoint probe** — request a paid API URL *without paying* and see whether it answers
+  402 with x402 schemes (browser/CORS failures are reported honestly).
+
 ## Run the frontend locally
 
 ```bash

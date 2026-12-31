@@ -28,6 +28,10 @@ const PAGE_LINES: Record<string, string[]> = {
     "Cross-Chain Watchdesk: one address, checked across many networks at once, USDC included.",
     "Stellar fees versus Ethereum gas? The cards up top tell the story.",
   ],
+  agents: [
+    "Agent Payments: small payments stream by live — the tiny ones may be agents paying for APIs.",
+    "Try the x402 builder: give your API a price tag in USDC, then probe a paid endpoint.",
+  ],
 };
 
 const PAGE_CLIP: Record<string, { clip: number; text: string }> = {
@@ -36,6 +40,7 @@ const PAGE_CLIP: Record<string, { clip: number; text: string }> = {
   explorer: { clip: 4, text: "Explorer: paste any account, contract, or transaction hash and I'll show you what's inside." },
   simulator: { clip: 5, text: "Simulator: we estimate the fee first, then your wallet signs. No surprises, no keys here." },
   crosschain: { clip: 6, text: "Cross-Chain Watchdesk: one address, checked across many networks at once, USDC included." },
+  agents: { clip: 9, text: "Agent Payments: watch small payments stream in, plan an agent budget, and build an x402 price tag for your API." },
 };
 
 const GENERIC_CLIPS = [
